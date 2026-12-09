@@ -977,6 +977,59 @@ def calculate_average_monthly_income(conn, workspace_id, profile_id=None, exclud
         return 3064.44 if (not profile_id or profile_id == 2) else 1980.00
     return 0.0
 
+
+def estimate_thirteenth_salary(conn, workspace_id, profile_id, year, monthly_baseline):
+    """Net 13ª attesa a dicembre: cedolino month=13, altrimenti extra EMOLUMENTI di dicembre scorso."""
+    baseline = float(monthly_baseline or 0)
+    ps_q = "SELECT net_amount FROM paystubs WHERE workspace_id = ? AND month = 13 AND net_amount > 0"
+    ps_p = [workspace_id]
+    if profile_id:
+        ps_q += " AND (profile_id = ? OR profile_id IS NULL)"
+        ps_p.append(profile_id)
+    ps_q += " AND year IN (?, ?) ORDER BY year DESC LIMIT 1"
+    ps_p.extend([year, year - 1])
+    try:
+        ps = conn.execute(ps_q, ps_p).fetchone()
+    except Exception:
+        ps = None
+    if ps and ps["net_amount"]:
+        return round(float(ps["net_amount"]), 2)
+
+    tx_q = """
+        SELECT amount, date, description, tags, category, sub_category, is_transfer
+        FROM transactions
+        WHERE workspace_id = ?
+          AND amount > 500
+          AND substr(date, 1, 4) = ?
+          AND substr(date, 6, 2) = '12'
+    """
+    tx_p = [workspace_id, str(year - 1)]
+    if profile_id:
+        tx_q += " AND profile_id = ?"
+        tx_p.append(profile_id)
+    tx_q += " ORDER BY date ASC"
+    salary_hits = []
+    try:
+        rows = conn.execute(tx_q, tx_p).fetchall()
+    except Exception:
+        rows = []
+    for row in rows:
+        if is_internal_giroconto(row):
+            continue
+        if is_salary_inflow(row):
+            salary_hits.append(float(row["amount"] or 0))
+    if len(salary_hits) >= 2:
+        extra = round(sum(salary_hits) - baseline, 2)
+        if extra >= baseline * 0.4:
+            return extra
+        return round(max(salary_hits), 2)
+    if len(salary_hits) == 1 and salary_hits[0] >= baseline * 1.4:
+        return round(salary_hits[0] - baseline, 2)
+    if baseline > 0:
+        return round(baseline, 2)
+    return 0.0
+
+
 def get_monthly_cashflow_data(workspace_id, profile_id=None, year_month=None):
     """
     Computes complete monthly budgeting based on POTENTIAL MONTHLY INCOME (Stipendio / Media Entrate),
@@ -1057,9 +1110,16 @@ def get_monthly_cashflow_data(workspace_id, profile_id=None, year_month=None):
             actual_month_expenses += abs(amt)
 
     # 4. POTENTIAL / EXPECTED MONTHLY INCOME
-    # Stipendio (regola fissa / media) + altre entrate già arrivate (rimborsi, bonus, extra).
+    # Stipendio (regola fissa / media) + 13ª a dicembre + altre entrate già arrivate.
     avg_3m_income = calculate_average_monthly_income(conn, workspace_id, profile_id, exclude_month=year_month if is_current_month else None)
-    salary_expected = actual_salary_income if actual_salary_income >= (avg_3m_income * 0.7) else avg_3m_income
+    thirteenth_expected = 0.0
+    if m == 12:
+        thirteenth_expected = estimate_thirteenth_salary(conn, workspace_id, profile_id, y, avg_3m_income)
+    salary_pack = avg_3m_income + thirteenth_expected
+    if actual_salary_income >= (salary_pack * 0.7) and actual_salary_income > 0:
+        salary_expected = actual_salary_income
+    else:
+        salary_expected = max(actual_salary_income, salary_pack)
     expected_month_income = round(salary_expected + actual_other_income, 2)
 
     # 5. Fetch Fixed Costs & Filter ONLY THOSE DUE IN THIS SPECIFIC MONTH (m)
@@ -1728,6 +1788,7 @@ def get_monthly_cashflow_data(workspace_id, profile_id=None, year_month=None):
         "expected_month_income": expected_month_income,
         "avg_3m_income": avg_3m_income,
         "salary_expected": round(salary_expected, 2),
+        "thirteenth_expected": round(thirteenth_expected, 2),
         "other_income": round(actual_other_income, 2),
         "actual_salary_income": round(actual_salary_income, 2),
         "actual_month_income": actual_month_income,
