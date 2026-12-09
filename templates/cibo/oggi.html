@@ -1,0 +1,234 @@
+{% extends "cibo/layout.html" %}
+{% block title %}Cibo · Oggi{% endblock %}
+
+{% block content %}
+{% if view == 'oggi' %}
+<div class="cibo-hero">
+  <h1>Oggi</h1>
+  <p>Registra il pasto in due tap: scegli l’alimento, poi rispondi solo a quello che serve.</p>
+  <form method="get" action="{{ url_for('cibo_home') }}">
+    <input type="hidden" name="view" value="oggi">
+    <input type="date" name="date" value="{{ day }}" onchange="this.form.submit()" style="background:#2a211c;color:#f6efe6;border:1px solid rgba(244,228,208,.12);border-radius:12px;padding:8px 10px;">
+  </form>
+</div>
+
+<div class="cibo-kpis">
+  <div class="cibo-kpi"><b>{{ log.total_kcal }}</b><span>kcal</span></div>
+  <div class="cibo-kpi"><b>{{ log.meals|selectattr('dishes')|list|length }}/4</b><span>pasti</span></div>
+  <div class="cibo-kpi"><b>{{ log.branded|length }}</b><span>a pezzo</span></div>
+</div>
+
+<form method="post" action="{{ url_for('cibo_copy_yesterday') }}" style="margin-bottom:12px;">
+  <input type="hidden" name="date" value="{{ day }}">
+  <button class="ghost" type="submit">Copia ieri</button>
+</form>
+
+{% for meal in log.meals %}
+<section class="cibo-slot">
+  <h2>{{ meal.icon }} {{ meal.label }} <em>{{ meal.kcal }} kcal</em></h2>
+  {% if not meal.dishes %}
+    <div class="cibo-empty">Vuoto</div>
+  {% endif %}
+  {% for it in meal.dishes %}
+  <div class="cibo-row">
+    <div style="flex:1;">
+      <div class="nm">{{ it.name }}{% if it.brand %} · {{ it.brand }}{% endif %}</div>
+      <div class="meta">
+        {{ it.kcal }} kcal
+        {% if it.extra_note %} · {{ it.extra_note }}{% endif %}
+        {% if it.qty and it.qty > 1 %} · ×{{ it.qty }}{% endif %}
+        {% if it.unit == 'fetta' %} · fetta {{ it.size }}{% endif %}
+        {% if it.extra_sugo %} · sugo {{ it.extra_sugo }}{% endif %}
+        {% if it.extra_cottura %} · {{ it.extra_cottura }}{% endif %}
+      </div>
+    </div>
+    <form method="post" action="{{ url_for('cibo_delete_item_route', item_id=it.id) }}">
+      <input type="hidden" name="date" value="{{ day }}">
+      <button class="cibo-x" type="submit">×</button>
+    </form>
+  </div>
+  {% endfor %}
+  <button type="button" class="cibo-addbtn" onclick="openPick('{{ meal.key }}', '{{ meal.label }}')">+ Aggiungi</button>
+</section>
+{% endfor %}
+
+{% else %}
+<div class="cibo-hero">
+  <h1>{{ period.label }}</h1>
+  <p>Mix del periodo, senza ossessione sui grammi.</p>
+</div>
+<div class="cibo-kpis">
+  <div class="cibo-kpi"><b>{{ period.total_kcal }}</b><span>kcal</span></div>
+  <div class="cibo-kpi"><b>{{ period.avg_kcal }}</b><span>media</span></div>
+  <div class="cibo-kpi"><b>{{ period.logged_days }}</b><span>giorni</span></div>
+</div>
+{% for tip in period.suggestions %}
+  <div class="tip">{{ tip }}</div>
+{% endfor %}
+{% for fam in period.families %}
+  <div class="muted">{{ fam.label }} · {{ fam.kcal }} kcal ({{ fam.pct }}%)</div>
+  <div class="bar"><i style="width:{{ fam.pct }}%"></i></div>
+{% endfor %}
+{% for d in period.days %}
+  <a class="cibo-row" href="{{ url_for('cibo_home', date=d.date, view='oggi') }}" style="text-decoration:none;color:inherit;">
+    <div class="nm">{{ d.date }}</div>
+    <div class="meta">{{ d.kcal }} kcal</div>
+  </a>
+{% endfor %}
+{% endif %}
+
+{# Step 1: solo scelta alimento #}
+<div id="pickSheet" class="sheet" onclick="if(event.target===this) closeSheets()">
+  <div class="sheet-card">
+    <div class="sheet-head">
+      <strong id="pickTitle">Scegli</strong>
+      <button class="cibo-x" type="button" onclick="closeSheets()">×</button>
+    </div>
+    <input class="cibo-search" id="ciboSearch" type="search" placeholder="Cerca caffè, ciambellone, plumcake…" oninput="filterChips()">
+    <p class="muted" id="pickHint" style="margin-top:0;">Suggeriti per questo pasto. Il resto è nel catalogo.</p>
+    <div class="chips" id="slotChips"></div>
+    <p class="muted" style="margin-top:16px;">Frequenti</p>
+    <div class="chips" id="freqChips">
+      {% for f in log.frequent %}
+      <button type="button" class="chip" data-name="{{ f.name }} {{ f.brand or '' }}" onclick="chooseFood({{ f.id }})">
+        {{ f.name }}{% if f.brand %}<small>{{ f.brand }}</small>{% endif %}
+      </button>
+      {% endfor %}
+    </div>
+    <p style="margin-top:18px;">
+      <a class="linkish" href="{{ url_for('cibo_catalogo') }}">Apri catalogo (prodotti a pezzo) →</a>
+    </p>
+  </div>
+</div>
+
+{# Step 2: solo le domande utili #}
+<div id="askSheet" class="sheet" onclick="if(event.target===this) closeSheets()">
+  <div class="sheet-card">
+    <div class="sheet-head">
+      <button class="ghost" type="button" onclick="backToPick()">← Indietro</button>
+      <button class="cibo-x" type="button" onclick="closeSheets()">×</button>
+    </div>
+    <h2 id="askTitle" style="margin:8px 0 4px;font-size:1.2rem;">Alimento</h2>
+    <p class="muted" id="askSub"></p>
+    <form method="post" action="{{ url_for('cibo_add') }}" id="ciboAddForm">
+      <input type="hidden" name="date" value="{{ day }}">
+      <input type="hidden" name="slot" id="ciboSlot" value="colazione">
+      <input type="hidden" name="food_id" id="ciboFoodId">
+
+      <div class="prompt" id="extraCoffee">
+        <p>Che caffè?</p>
+        <div class="seg">
+          <label><input type="radio" name="coffee" value="corto"> Corto</label>
+          <label><input type="radio" name="coffee" value="medio" checked> Medio</label>
+          <label><input type="radio" name="coffee" value="lungo"> Lungo</label>
+          <label><input type="radio" name="coffee" value="macchiato"> Macchiato</label>
+        </div>
+      </div>
+      <div class="prompt" id="extraSize">
+        <p id="sizeLabel">Porzione</p>
+        <div class="seg">
+          <label><input type="radio" name="size" value="S"> Sottile / S</label>
+          <label><input type="radio" name="size" value="M" checked> Normale / M</label>
+          <label><input type="radio" name="size" value="L"> Grossa / L</label>
+        </div>
+      </div>
+      <div class="prompt" id="extraQty">
+        <p id="qtyLabel">Quanti?</p>
+        <div class="qty">
+          <button type="button" onclick="chgQty(-1)">−</button>
+          <input type="number" name="qty" id="ciboQty" value="1" min="1" max="20">
+          <button type="button" onclick="chgQty(1)">+</button>
+        </div>
+      </div>
+      <div class="prompt" id="extraSugo">
+        <p>Sugo</p>
+        <div class="seg">
+          <label><input type="radio" name="sugo" value="scarso"> scarso</label>
+          <label><input type="radio" name="sugo" value="normale" checked> normale</label>
+          <label><input type="radio" name="sugo" value="abbondante"> abbondante</label>
+        </div>
+      </div>
+      <div class="prompt" id="extraOlio">
+        <label><input type="checkbox" name="olio" value="1"> Olio extra</label>
+      </div>
+      <div class="prompt" id="extraCottura">
+        <p>Cottura</p>
+        <div class="seg">
+          <label><input type="radio" name="cottura" value="griglia" checked> griglia</label>
+          <label><input type="radio" name="cottura" value="padella"> padella</label>
+        </div>
+      </div>
+      <div class="prompt" id="extraFormaggio">
+        <label><input type="checkbox" name="formaggio" value="1"> Formaggio extra</label>
+      </div>
+      <button type="submit" class="save">Registra</button>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script type="application/json" id="ciboFoodsJson">{{ log.foods|tojson }}</script>
+<script>
+const CIBO_FOODS = Object.fromEntries((JSON.parse(document.getElementById('ciboFoodsJson').textContent) || []).map(f => [String(f.id), f]));
+function closeSheets() {
+  document.getElementById('pickSheet').classList.remove('open');
+  document.getElementById('askSheet').classList.remove('open');
+}
+function openPick(slot, label) {
+  document.getElementById('ciboSlot').value = slot;
+  document.getElementById('pickTitle').textContent = 'Scegli · ' + label;
+  const wrap = document.getElementById('slotChips');
+  const list = Object.values(CIBO_FOODS).filter(f => f.typical_slot === slot);
+  wrap.innerHTML = list.map(f =>
+    `<button type="button" class="chip" data-name="${(f.name+' '+(f.brand||'')).replace(/"/g,'')}" onclick="chooseFood(${f.id})">${f.name}${f.brand?`<small>${f.brand}</small>`:''}</button>`
+  ).join('');
+  document.getElementById('askSheet').classList.remove('open');
+  document.getElementById('pickSheet').classList.add('open');
+}
+function backToPick() {
+  document.getElementById('askSheet').classList.remove('open');
+  document.getElementById('pickSheet').classList.add('open');
+}
+function show(id, on) {
+  const box = document.getElementById(id);
+  box.classList.toggle('show', !!on);
+  box.querySelectorAll('input').forEach(i => { i.disabled = !on; });
+}
+function chooseFood(id) {
+  const f = CIBO_FOODS[String(id)];
+  if (!f) return;
+  document.getElementById('ciboFoodId').value = id;
+  const extras = f.extras || '';
+  const unit = f.unit || 'porzione';
+  document.getElementById('askTitle').textContent = f.name;
+  document.getElementById('askSub').textContent = (f.brand ? f.brand + ' · ' : '') + f.kcal_portion_m + ' kcal / ' + unit;
+  const isCoffee = extras.includes('coffee');
+  const isPezzi = extras.includes('pezzi') || unit === 'pezzo';
+  const isFetta = extras.includes('fetta') || unit === 'fetta';
+  show('extraCoffee', isCoffee);
+  show('extraQty', isPezzi || isFetta);
+  show('extraSize', !isCoffee && !isPezzi);
+  show('extraSugo', extras.includes('sugo'));
+  show('extraOlio', extras.includes('olio'));
+  show('extraCottura', extras.includes('cottura'));
+  show('extraFormaggio', extras.includes('sugo') || extras.includes('cottura'));
+  document.getElementById('qtyLabel').textContent = isFetta ? 'Quante fette?' : 'Quanti pezzi?';
+  document.getElementById('sizeLabel').textContent = isFetta ? 'Fetta' : 'Porzione';
+  document.getElementById('ciboQty').value = 1;
+  document.getElementById('pickSheet').classList.remove('open');
+  document.getElementById('askSheet').classList.add('open');
+}
+function chgQty(d) {
+  const el = document.getElementById('ciboQty');
+  el.value = Math.max(1, Math.min(20, parseInt(el.value || '1', 10) + d));
+}
+function filterChips() {
+  const q = (document.getElementById('ciboSearch').value || '').toLowerCase();
+  document.querySelectorAll('#pickSheet .chip').forEach(ch => {
+    const t = (ch.dataset.name || ch.textContent || '').toLowerCase();
+    ch.style.display = t.includes(q) ? '' : 'none';
+  });
+}
+</script>
+{% endblock %}

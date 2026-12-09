@@ -78,6 +78,18 @@ from services.investment_engine import (
     delete_investment_order,
     POPULAR_INSTRUMENTS
 )
+from services.cibo_engine import (
+    init_cibo_db,
+    add_item as cibo_add_item,
+    add_custom_food as cibo_add_custom_food,
+    delete_item as cibo_delete_item,
+    copy_yesterday as cibo_copy_yesterday_items,
+    day_log as cibo_day_log,
+    period_summary as cibo_period_summary,
+    _parse_day as cibo_parse_day,
+    list_foods as cibo_list_foods,
+    get_cibo_conn,
+)
 from services.paystub_engine import (
     calculate_paystub_metrics,
     find_candidate_bank_transfers,
@@ -117,6 +129,7 @@ IMPORT_CACHE = {}
 
 # Initialize Database Schema on startup
 init_db()
+init_cibo_db()
 
 @app.route('/health')
 def health_check():
@@ -279,6 +292,7 @@ Disallow: /dashboard
 Disallow: /transactions
 Disallow: /cashflow
 Disallow: /focus
+Disallow: /cibo
 Disallow: /paystubs
 Disallow: /tax-730
 Disallow: /settings
@@ -6109,6 +6123,109 @@ def api_search_omnibar():
         "transactions": transactions_list,
         "total_tx_found": len(transactions_list)
     })
+
+
+# --- Cibo (diario alimentare, DB separato) ---
+@app.route("/cibo")
+@login_required
+def cibo_home():
+    init_cibo_db()
+    user_id = session.get("user_id")
+    day = cibo_parse_day(request.args.get("date")).isoformat()
+    view = request.args.get("view") or "oggi"
+    if view not in ("oggi", "week", "month", "year"):
+        view = "oggi"
+    log = cibo_day_log(user_id, day)
+    period = None
+    if view != "oggi":
+        period = cibo_period_summary(user_id, view, cibo_parse_day(day))
+    return render_template("cibo/oggi.html", view=view, day=day, log=log, period=period)
+
+
+@app.route("/cibo/catalogo", endpoint="cibo_catalogo")
+@login_required
+def cibo_catalogo():
+    init_cibo_db()
+    conn = get_cibo_conn()
+    try:
+        foods = cibo_list_foods(conn)
+    finally:
+        conn.close()
+    return render_template("cibo/catalogo.html", foods=foods, day=None)
+
+
+@app.route("/cibo/add", methods=["POST"])
+@login_required
+def cibo_add():
+    user_id = session.get("user_id")
+    day = request.form.get("date") or datetime.now().strftime("%Y-%m-%d")
+    try:
+        food_id = int(request.form.get("food_id") or 0)
+    except ValueError:
+        food_id = 0
+    try:
+        qty = int(request.form.get("qty") or 1)
+    except ValueError:
+        qty = 1
+    extra_note = request.form.get("extra_note") or request.form.get("coffee")
+    res = cibo_add_item(
+        user_id,
+        day,
+        request.form.get("slot") or "pranzo",
+        food_id,
+        size=request.form.get("size") or "M",
+        sugo=request.form.get("sugo"),
+        formaggio=bool(request.form.get("formaggio")),
+        cottura=request.form.get("cottura"),
+        olio=bool(request.form.get("olio")),
+        qty=qty,
+        extra_note=extra_note,
+    )
+    if not res.get("ok"):
+        flash(res.get("error") or "Impossibile registrare il piatto.", "error")
+    return redirect(url_for("cibo_home", date=day, view="oggi"))
+
+
+@app.route("/cibo/item/<int:item_id>/delete", methods=["POST"])
+@login_required
+def cibo_delete_item_route(item_id):
+    user_id = session.get("user_id")
+    day = request.form.get("date") or datetime.now().strftime("%Y-%m-%d")
+    cibo_delete_item(user_id, item_id)
+    return redirect(url_for("cibo_home", date=day, view="oggi"))
+
+
+@app.route("/cibo/prodotto", methods=["POST"])
+@login_required
+def cibo_add_prodotto():
+    day = request.form.get("date") or datetime.now().strftime("%Y-%m-%d")
+    try:
+        kcal = int(request.form.get("kcal") or 0)
+    except ValueError:
+        kcal = 0
+    res = cibo_add_custom_food(
+        name=request.form.get("name") or "",
+        kcal=kcal,
+        family=request.form.get("family") or "dolci",
+        brand=(request.form.get("brand") or "").strip() or None,
+        unit=request.form.get("unit") or "pezzo",
+        slot=request.form.get("typical_slot") or "colazione",
+    )
+    if res.get("ok"):
+        flash("Prodotto salvato nel catalogo.", "success")
+    else:
+        flash(res.get("error") or "Impossibile salvare il prodotto.", "error")
+    return redirect(url_for("cibo_catalogo"))
+
+
+@app.route("/cibo/copy-yesterday", methods=["POST"])
+@login_required
+def cibo_copy_yesterday():
+    user_id = session.get("user_id")
+    day = request.form.get("date") or datetime.now().strftime("%Y-%m-%d")
+    n = cibo_copy_yesterday_items(user_id, day)
+    flash(f"Copiati {n} elementi da ieri." if n else "Ieri era vuoto.", "info")
+    return redirect(url_for("cibo_home", date=day, view="oggi"))
 
 
 if __name__ == "__main__":

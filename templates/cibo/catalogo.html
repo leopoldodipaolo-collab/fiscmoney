@@ -1,0 +1,51 @@
+{% extends "cibo/layout.html" %}
+{% block title %}Cibo · Catalogo{% endblock %}
+
+{% block content %}
+<div class="cibo-hero">
+  <h1>Catalogo</h1>
+  <p>Kcal per pezzo o fetta, come in etichetta. Qui aggiungi Plumcake, biscotti, marche.</p>
+</div>
+
+<section class="cibo-slot">
+  <h2>Nuovo prodotto</h2>
+  <form method="post" action="{{ url_for('cibo_add_prodotto') }}" class="form-grid">
+    <input name="name" required placeholder="Nome (es. Plumcake cacao)">
+    <input name="brand" placeholder="Marca (es. Mulino Bianco)">
+    <input name="kcal" type="number" min="1" max="2000" required placeholder="Kcal per pezzo o fetta">
+    <select name="unit">
+      <option value="pezzo">Pezzo</option>
+      <option value="fetta">Fetta</option>
+      <option value="porzione">Porzione</option>
+      <option value="tazza">Tazza</option>
+    </select>
+    <select name="family">
+      <option value="dolci">Dolci / colazione</option>
+      <option value="carboidrati">Carboidrati</option>
+      <option value="latticini">Latticini</option>
+      <option value="frutta">Frutta</option>
+      <option value="proteine">Proteine</option>
+      <option value="bevande">Bevande</option>
+    </select>
+    <select name="typical_slot">
+      <option value="colazione">Colazione</option>
+      <option value="merenda">Merenda</option>
+      <option value="pranzo">Pranzo</option>
+      <option value="cena">Cena</option>
+    </select>
+    <button class="save" type="submit">Salva nel catalogo</button>
+  </form>
+</section>
+
+<section class="cibo-slot">
+  <h2>In elenco</h2>
+  {% for f in foods %}
+  <div class="cibo-row">
+    <div style="flex:1;">
+      <div class="nm">{{ f.name }}{% if f.brand %} · {{ f.brand }}{% endif %}</div>
+      <div class="meta">{{ f.kcal_portion_m }} kcal / {{ f.unit or 'porzione' }} · {{ f.typical_slot or '' }}</div>
+    </div>
+  </div>
+  {% endfor %}
+</section>
+{% endblock %}

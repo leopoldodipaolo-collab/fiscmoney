@@ -7,6 +7,8 @@
 {% set inc_month = (cashflow.expected_month_income if cashflow else 0) %}
 {% set fix_month = (cashflow.total_fixed_expenses_expected if cashflow else 0) %}
 {% set extra_inc = (cashflow.other_income if cashflow else 0) %}
+{% set inv_month = (cashflow.total_investments_month if cashflow else 0) %}
+{% set dl_month = (cashflow.total_all_deadlines if cashflow else 0) %}
 {% set days_left = (cashflow.days_remaining if cashflow else 0) %}
 {% set dim = (cashflow.days_in_month if cashflow and cashflow.days_in_month else 30) %}
 {% set day_pct = ((days_left / dim * 100) if dim else 0) %}
@@ -56,11 +58,8 @@
             <div class="privacy-mask glance-free-line">Ancora spendibile</div>
             <div class="privacy-mask glance-free-val">{{ still_free|eur }}</div>
             <p class="glance-hero-hint">
-                {% if still_free > 0 %}
-                Entrate {{ inc_month|eur }} − già speso {{ spent_month|eur }} − fissi {{ fix_month|eur }} = {{ still_free|eur }} ancora liberi ({{ daily_quota|eur }}/giorno).
-                {% else %}
-                Quota a zero: entrate {{ inc_month|eur }}{% if extra_inc %} (di cui extra {{ extra_inc|eur }}){% endif %} − già speso {{ spent_month|eur }} − fissi {{ fix_month|eur }}{% if cash_left < 0 %} = {{ cash_left|eur_sign }}{% endif %}. Non è il saldo dei conti: è il margine del mese (mutuo incluso nei fissi).
-                {% endif %}
+                Uscite di questo mese: variabili {{ spent_month|eur }}{% if inv_month %} + PAC/investimenti {{ inv_month|eur }}{% endif %}{% if dl_month %} + scadenze {{ dl_month|eur }}{% endif %} + fissi ancora in piano {{ fix_month|eur }}.
+                Entrate {{ inc_month|eur }} − quel totale = {{ still_free|eur }} ({{ daily_quota|eur }}/giorno).
             </p>
         </div>
     </div>
@@ -69,7 +68,7 @@
         <div class="glance-stat spent">
             <span class="glance-stat-lbl">Speso nel mese</span>
             <span class="privacy-mask glance-stat-val">{% if spent_month %}{{ (-spent_month)|eur }}{% else %}€ 0,00{% endif %}</span>
-            <span class="glance-stat-hint">spese variabili</span>
+            <span class="glance-stat-hint">{% if inv_month %}variabili; PAC/investimenti {{ inv_month|eur }} a parte{% else %}spese variabili{% endif %}</span>
         </div>
         <div class="glance-stat in">
             <span class="glance-stat-lbl">Entrate attese</span>

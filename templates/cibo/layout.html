@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>{% block title %}Cibo{% endblock %}</title>
+    <meta name="robots" content="noindex,nofollow">
+    <meta name="theme-color" content="#16110e">
+    <meta name="apple-mobile-web-app-title" content="Cibo">
+    <link rel="icon" type="image/png" href="{{ url_for('static', filename='images/favicon.png') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/cibo.css') }}?v=1.0">
+</head>
+<body>
+<div class="toast-stack">
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+      {% for category, message in messages %}
+        <div class="toast">{{ message }}</div>
+      {% endfor %}
+    {% endif %}
+  {% endwith %}
+</div>
+
+<header class="cibo-app cibo-top" style="max-width:720px;">
+  <a class="cibo-brand" href="{{ url_for('cibo_home') }}">
+    <div class="cibo-mark">C</div>
+    <div>
+      <strong>Cibo</strong>
+      <small>diario personale</small>
+    </div>
+  </a>
+  <a class="ghost" href="/dashboard">FiscMoney</a>
+</header>
+
+<main class="cibo-app">
+  {% block content %}{% endblock %}
+</main>
+
+<nav class="cibo-nav">
+  <a class="{% if request.endpoint == 'cibo_home' and request.args.get('view', 'oggi') == 'oggi' %}on{% endif %}" href="{{ url_for('cibo_home', view='oggi') }}">
+    <span>☀️</span>Oggi
+  </a>
+  <a class="{% if request.args.get('view') == 'week' %}on{% endif %}" href="{{ url_for('cibo_home', view='week') }}">
+    <span>📅</span>Settimana
+  </a>
+  <a class="{% if request.args.get('view') == 'month' %}on{% endif %}" href="{{ url_for('cibo_home', view='month') }}">
+    <span>📊</span>Mese
+  </a>
+  <a class="{% if request.path.startswith('/cibo/catalogo') %}on{% endif %}" href="{{ url_for('cibo_catalogo') }}">
+    <span>📦</span>Catalogo
+  </a>
+</nav>
+{% block scripts %}{% endblock %}
+</body>
+</html>
