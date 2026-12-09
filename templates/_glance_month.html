@@ -3,6 +3,10 @@
 {% set still_free = (cashflow.monthly_safe_to_spend if cashflow else 0) %}
 {% set daily_quota = (cashflow.daily_safe_budget if cashflow else 0) %}
 {% set spent_month = (cashflow.variable_expenses if cashflow else 0) %}
+{% set cash_left = (cashflow.cash_left_this_month if cashflow else still_free) %}
+{% set inc_month = (cashflow.expected_month_income if cashflow else 0) %}
+{% set fix_month = (cashflow.total_fixed_expenses_expected if cashflow else 0) %}
+{% set extra_inc = (cashflow.other_income if cashflow else 0) %}
 {% set days_left = (cashflow.days_remaining if cashflow else 0) %}
 {% set dim = (cashflow.days_in_month if cashflow and cashflow.days_in_month else 30) %}
 {% set day_pct = ((days_left / dim * 100) if dim else 0) %}
@@ -52,14 +56,10 @@
             <div class="privacy-mask glance-free-line">Ancora spendibile</div>
             <div class="privacy-mask glance-free-val">{{ still_free|eur }}</div>
             <p class="glance-hero-hint">
-                {% if cashflow and cashflow.other_income and still_free > 0 %}
-                Con stipendio + extra, dopo i fissi ancora aperti ti restano {{ still_free|eur }} (circa {{ daily_quota|eur }}/giorno).
-                {% elif cashflow and cashflow.other_income and still_free <= 0 %}
-                I rimborsi coprono il buco sullo stipendio, ma dopo i fissi ancora da pagare non resta margine variabile.
-                {% elif still_free > 0 %}
-                Se spendi circa questa quota al giorno, chiudi il mese in equilibrio (entrate − già speso − fissi restanti).
+                {% if still_free > 0 %}
+                Entrate {{ inc_month|eur }} − già speso {{ spent_month|eur }} − fissi {{ fix_month|eur }} = {{ still_free|eur }} ancora liberi ({{ daily_quota|eur }}/giorno).
                 {% else %}
-                Le uscite già fatte e i fissi ancora aperti coprono le entrate del mese: quota variabile a zero.
+                Quota a zero: entrate {{ inc_month|eur }}{% if extra_inc %} (di cui extra {{ extra_inc|eur }}){% endif %} − già speso {{ spent_month|eur }} − fissi {{ fix_month|eur }}{% if cash_left < 0 %} = {{ cash_left|eur_sign }}{% endif %}. Non è il saldo dei conti: è il margine del mese (mutuo incluso nei fissi).
                 {% endif %}
             </p>
         </div>
