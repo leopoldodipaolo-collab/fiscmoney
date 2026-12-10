@@ -1,12 +1,25 @@
 """Cibo — diario alimentare privato (SQLite separato da FiscMoney)."""
 from __future__ import annotations
 
+import os
 import sqlite3
 from collections import defaultdict
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-CIBO_DB_PATH = Path(__file__).resolve().parent.parent / "cibo.db"
+
+def cibo_db_path() -> Path:
+    """Stesso disco di FiscMoney in produzione: DATABASE_PATH=/data/fiscmoney.db → /data/cibo.db."""
+    explicit = os.environ.get("CIBO_DATABASE_PATH", "").strip()
+    if explicit:
+        return Path(explicit)
+    fm = os.environ.get("DATABASE_PATH", "").strip()
+    if fm:
+        return Path(fm).expanduser().resolve().parent / "cibo.db"
+    return Path(__file__).resolve().parent.parent / "cibo.db"
+
+
+CIBO_DB_PATH = cibo_db_path()
 
 SLOTS = [
     ("colazione", "Colazione", "🌅"),
@@ -243,7 +256,9 @@ FOOD_PLATE_KIND = {
 
 
 def get_cibo_conn() -> sqlite3.Connection:
-    conn = sqlite3.connect(CIBO_DB_PATH)
+    path = cibo_db_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(path)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     return conn
