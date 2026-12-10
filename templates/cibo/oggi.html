@@ -717,8 +717,8 @@ function featuredFor(slot) {
   if (slot === 'pranzo' && CIBO_WEEKEND) return { hint: 'Pranzo del weekend. Ristorante in fondo.', list: all.filter(f => f.context === 'weekend_pranzo' || f.context === 'lavoro' || f.family === 'pane').concat(rest) };
   if (slot === 'cena' && !CIBO_WEEKEND) return { hint: 'Cena in casa. Ristorante in fondo, se esci.', list: all.filter(f => f.context === 'cena' || f.context === 'contorno' || f.name === 'Pizza' || f.family === 'pane').concat(rest) };
   if (slot === 'cena' && CIBO_WEEKEND) return { hint: 'Weekend a casa o sghiro. Ristorante in fondo.', list: all.filter(f => f.context === 'weekend' || f.context === 'cena' || f.context === 'contorno' || f.name === 'Pizza' || f.family === 'pane').concat(rest) };
-  if (slot === 'merenda_am') return { hint: 'Metà mattina: frutta, secca, yogurt, biscotti.', list: all.filter(f => f.typical_slot === 'merenda_am' || f.typical_slot === 'colazione' || f.family === 'frutta' || f.family === 'frutta_secca') };
-  if (slot === 'merenda') return { hint: 'Pomeriggio: frutta, secca, un dolce.', list: all.filter(f => f.typical_slot === 'merenda' || f.family === 'dolci' || f.family === 'frutta' || f.family === 'frutta_secca') };
+  if (slot === 'merenda_am') return { hint: 'Metà mattina: frutta, secca, yogurt, biscotti.', list: all.filter(f => f.typical_slot === 'merenda_am' || f.typical_slot === 'colazione' || f.family === 'frutta' || f.family === 'frutta_secca' || f.family === 'latticini') };
+  if (slot === 'merenda') return { hint: 'Pomeriggio: frutta, secca, un dolce, un pezzetto di formaggio.', list: all.filter(f => f.typical_slot === 'merenda' || f.family === 'dolci' || f.family === 'frutta' || f.family === 'frutta_secca' || f.family === 'latticini') };
   return { hint: 'Suggeriti per questo pasto.', list: all.filter(f => f.typical_slot === slot) };
 }
 function openPick(slot, label) {
@@ -936,6 +936,8 @@ function chooseFood(id) {
   const isPezzi = extras.includes('pezzi') || unit === 'pezzo' || f.family === 'frutta' || f.family === 'frutta_secca';
   const isFetta = extras.includes('fetta') || unit === 'fetta';
   const isTazza = unit === 'tazza';
+  const isCheeseBit = f.family === 'latticini' && isPezzi;
+  const isCakeBit = f.family === 'dolci' && isPezzi;
   show('extraCoffee', isCoffee);
   show('extraPizza', isPizza);
   show('extraPizzaTeglia', false);
@@ -948,11 +950,11 @@ function chooseFood(id) {
   show('extraOlio', extras.includes('olio'));
   show('extraCottura', extras.includes('cottura'));
   show('extraFormaggio', extras.includes('sugo') || extras.includes('cottura'));
-  document.getElementById('qtyLabel').textContent = isPane ? 'Quante fette di pane?' : (isFetta ? 'Quante fette?' : ((f.family === 'frutta' || f.family === 'frutta_secca') ? 'Quanti pezzi?' : 'Quanti?'));
+  document.getElementById('qtyLabel').textContent = isPane ? 'Quante fette di pane?' : (isFetta ? 'Quante fette?' : (isCheeseBit ? 'Quanti pezzetti?' : ((f.family === 'frutta' || f.family === 'frutta_secca' || isCakeBit) ? 'Quanti pezzi?' : 'Quanti?')));
   document.getElementById('sizeLabel').textContent = isFetta ? 'Fetta' : 'Quanto n’è? Piccolo cambia le kcal.';
   document.getElementById('ciboQty').value = 1;
   document.getElementById('ciboPaneQty').value = 0;
-  document.getElementById('askSub').textContent = isPizza ? 'Teglia a pezzi, o un piatto intero.' : (isPane ? '80 kcal a fetta.' : (extras.includes('con_pane') ? 'Aggiungi le fette di pane, se te le sei portate.' : (f.brand ? f.brand : (isPezzi ? 'A pezzo' : 'Porzione variabile'))));
+  document.getElementById('askSub').textContent = isPizza ? 'Teglia a pezzi, o un piatto intero.' : (isPane ? '80 kcal a fetta.' : (isCheeseBit ? 'Un pezzetto ≈ 90 kcal. Tre tipi = tre pezzetti, o tocca Gorgonzola, Asiago, Parmigiano.' : (extras.includes('con_pane') ? 'Aggiungi le fette di pane, se te le sei portate.' : (f.brand ? f.brand : (isCakeBit ? 'Un pezzo di torta, non la torta intera.' : (isPezzi ? 'A pezzo' : 'Porzione variabile'))))));
   if (isPizza) pizzaMode();
   else refreshAskKcal();
   document.getElementById('pickSheet').classList.remove('open');
