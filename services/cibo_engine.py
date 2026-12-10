@@ -10,8 +10,9 @@ CIBO_DB_PATH = Path(__file__).resolve().parent.parent / "cibo.db"
 
 SLOTS = [
     ("colazione", "Colazione", "🌅"),
+    ("merenda_am", "Mattina", "🍎"),
     ("pranzo", "Pranzo", "☀️"),
-    ("merenda", "Merenda", "🍪"),
+    ("merenda", "Pomeriggio", "🍪"),
     ("cena", "Cena", "🌙"),
 ]
 SLOT_ORDER = [s[0] for s in SLOTS]
@@ -24,10 +25,13 @@ FAMILY_LABELS = {
     "proteine": "Proteine",
     "verdure": "Verdure",
     "frutta": "Frutta",
+    "frutta_secca": "Frutta secca",
     "latticini": "Latticini",
     "grassi": "Grassi",
     "dolci": "Dolci",
     "bevande": "Bevande",
+    "pane": "Pane",
+    "ristorante": "Ristorante",
 }
 
 # name, family, kcal_per_unit, typical_slot, extras, brand, unit
@@ -48,48 +52,127 @@ SEED_FOODS = [
     ("Pan di Stelle", "dolci", 49, "colazione", "pezzi", "Mulino Bianco", "pezzo"),
     ("Abbracci", "dolci", 40, "colazione", "pezzi", "Mulino Bianco", "pezzo"),
     ("Macine", "dolci", 45, "colazione", "pezzi", "Mulino Bianco", "pezzo"),
-    ("Mela", "frutta", 80, "colazione", None, None, "porzione"),
-    ("Banana", "frutta", 95, "colazione", None, None, "porzione"),
+    ("Mela", "frutta", 80, "colazione", "pezzi", None, "pezzo"),
+    ("Banana", "frutta", 95, "colazione", "pezzi", None, "pezzo"),
+    ("Pera", "frutta", 80, "merenda_am", "pezzi", None, "pezzo"),
+    ("Pesca", "frutta", 60, "merenda_am", "pezzi", None, "pezzo"),
+    ("Albicocca", "frutta", 20, "merenda_am", "pezzi", None, "pezzo"),
+    ("Prugna", "frutta", 30, "merenda_am", "pezzi", None, "pezzo"),
+    ("Arancia", "frutta", 70, "merenda_am", "pezzi", None, "pezzo"),
+    ("Mandarino", "frutta", 40, "merenda_am", "pezzi", None, "pezzo"),
+    ("Kiwi", "frutta", 45, "merenda_am", "pezzi", None, "pezzo"),
+    ("Uva", "frutta", 70, "merenda", None, None, "porzione"),
+    ("Fragole", "frutta", 50, "merenda", None, None, "porzione"),
+    ("Ciliegie", "frutta", 60, "merenda", None, None, "porzione"),
+    ("Cocomero", "frutta", 70, "merenda", "fetta", None, "fetta"),
+    ("Melone", "frutta", 50, "merenda", "fetta", None, "fetta"),
+    ("Ananas", "frutta", 55, "merenda", "fetta", None, "fetta"),
+    ("Fico", "frutta", 50, "merenda_am", "pezzi", None, "pezzo"),
+    ("Mandorle", "frutta_secca", 7, "merenda_am", "pezzi", None, "pezzo"),
+    ("Noci", "frutta_secca", 30, "merenda_am", "pezzi", None, "pezzo"),
+    ("Nocciole", "frutta_secca", 9, "merenda_am", "pezzi", None, "pezzo"),
+    ("Anacardi", "frutta_secca", 8, "merenda_am", "pezzi", None, "pezzo"),
+    ("Pistacchi", "frutta_secca", 4, "merenda_am", "pezzi", None, "pezzo"),
+    ("Frutta secca mista", "frutta_secca", 100, "merenda_am", None, None, "porzione"),
+    ("Datteri", "frutta_secca", 23, "merenda", "pezzi", None, "pezzo"),
+    ("Fichi secchi", "frutta_secca", 50, "merenda", "pezzi", None, "pezzo"),
     ("Pasta", "carboidrati", 380, "pranzo", "sugo,condimento", None, "porzione", "lavoro"),
     ("Pasta alle verdure", "carboidrati", 400, "pranzo", "sugo,condimento", None, "porzione", "weekend_pranzo"),
     ("Riso", "carboidrati", 350, "pranzo", "sugo,condimento", None, "porzione", "lavoro"),
-    ("Insalata di pollo", "proteine", 380, "pranzo", "olio", None, "porzione", "lavoro"),
+    ("Insalata di pollo", "proteine", 380, "pranzo", "olio,con_pane", None, "porzione", "lavoro"),
     ("Insalata di riso", "carboidrati", 420, "pranzo", "condimento,olio", None, "porzione", "lavoro"),
     ("Panino affettati", "carboidrati", 450, "pranzo", None, None, "porzione", "lavoro"),
-    ("Ceci", "proteine", 290, "pranzo", "olio", None, "porzione", "lavoro"),
-    ("Fagioli", "proteine", 300, "pranzo", "olio", None, "porzione", "lavoro"),
-    ("Pizza", "carboidrati", 700, "pranzo", "condimento", None, "porzione", "lavoro"),
+    ("Ceci", "proteine", 290, "pranzo", "olio,con_pane", None, "porzione", "lavoro"),
+    ("Fagioli", "proteine", 300, "pranzo", "olio,con_pane", None, "porzione", "lavoro"),
+    ("Pizza", "carboidrati", 700, "pranzo", "pizza", None, "porzione", "lavoro"),
     ("Pizza e patatine", "carboidrati", 920, "cena", None, None, "porzione", "weekend"),
-    ("Hamburger", "proteine", 680, "cena", None, None, "porzione", "weekend"),
+    ("Hamburger di vitello", "proteine", 210, "pranzo", "pezzi", "casa", "pezzo", "lavoro"),
+    ("Hamburger fast food", "proteine", 680, "cena", None, None, "porzione", "weekend"),
     ("Wurstel e patatine", "proteine", 750, "cena", None, None, "porzione", "weekend"),
     ("Patatine", "carboidrati", 380, "cena", None, None, "porzione", "weekend"),
-    ("Pane", "carboidrati", 160, "pranzo", "fetta", None, "fetta"),
-    ("Pollo", "proteine", 220, "pranzo", "cottura", None, "porzione"),
+    ("Pane", "pane", 80, "pranzo", "fetta", None, "fetta", "lavoro"),
+    ("Pollo", "proteine", 220, "pranzo", "cottura,con_pane", None, "porzione"),
     ("Manzo", "proteine", 280, "cena", "cottura", None, "porzione"),
-    ("Pesce", "proteine", 200, "cena", "cottura", None, "porzione"),
-    ("Uova", "proteine", 160, "colazione", "cottura", None, "porzione"),
-    ("Affettati", "proteine", 180, "cena", None, None, "porzione"),
-    ("Carne", "proteine", 320, "cena", "cottura", None, "porzione", "cena"),
+    ("Pesce", "proteine", 200, "cena", "cottura,con_pane", None, "porzione"),
+    ("Uova", "proteine", 160, "colazione", "cottura,con_pane", None, "porzione"),
+    ("Affettati", "proteine", 180, "cena", "con_pane", None, "porzione"),
+    ("Carne", "proteine", 320, "cena", "cottura,con_pane", None, "porzione", "cena"),
     ("Pastina", "carboidrati", 240, "cena", "sugo,condimento", None, "porzione", "cena"),
     ("Vellutata", "verdure", 190, "cena", None, None, "porzione", "cena"),
-    ("Scamorza", "latticini", 280, "cena", None, None, "porzione", "cena"),
+    ("Scamorza", "latticini", 280, "cena", "con_pane", None, "porzione", "cena"),
     ("Patate e peperoni", "verdure", 260, "cena", "olio", None, "porzione", "cena"),
-    ("Insalata", "verdure", 40, "cena", "olio", None, "porzione", "contorno"),
+    ("Insalata", "verdure", 40, "cena", "olio,con_pane", None, "porzione", "contorno"),
     ("Patate", "verdure", 180, "cena", "olio", None, "porzione", "contorno"),
-    ("Verdure cotte", "verdure", 70, "cena", "olio", None, "porzione", "contorno"),
+    ("Verdure cotte", "verdure", 70, "cena", "olio,con_pane", None, "porzione", "contorno"),
     ("Minestra", "verdure", 150, "cena", "condimento", None, "porzione", "cena"),
-    ("Formaggio", "latticini", 110, "cena", None, None, "porzione"),
+    ("Formaggio", "latticini", 110, "cena", "con_pane", None, "porzione"),
     ("Olio extra", "grassi", 90, "pranzo", None, None, "porzione"),
     ("Gelato", "dolci", 220, "merenda", None, None, "porzione"),
+    ("Frutta mista", "frutta", 90, "merenda_am", "pezzi", None, "pezzo"),
     ("Biscotti", "dolci", 45, "colazione", "pezzi", None, "pezzo"),
     ("Cioccolato", "dolci", 55, "merenda", "pezzi", None, "pezzo"),
     ("Acqua", "bevande", 0, "pranzo", None, None, "tazza"),
     ("Vino", "bevande", 125, "cena", None, None, "tazza"),
     ("Birra", "bevande", 180, "cena", None, None, "tazza"),
     ("Spremuta", "frutta", 90, "colazione", None, None, "tazza"),
+    ("Ristorante", "ristorante", 0, "cena", "ristorante", None, "porzione", "ristorante"),
+    ("Antipasto affettati", "proteine", 280, "cena", None, None, "porzione", "ristorante"),
+    ("Antipasto pesce", "proteine", 220, "cena", None, None, "porzione", "ristorante"),
+    ("Antipasto formaggi", "latticini", 290, "cena", None, None, "porzione", "ristorante"),
+    ("Antipasto verdure", "verdure", 140, "cena", None, None, "porzione", "ristorante"),
+    ("Dolce ristorante", "dolci", 360, "cena", None, None, "porzione", "ristorante"),
 ]
 
 COFFEE_KCAL = {"corto": 3, "medio": 5, "lungo": 8, "macchiato": 18}
+
+PIZZA_LABELS = {
+    "margherita": "Margherita",
+    "patate": "Patate",
+    "verdure": "Verdure",
+    "carne": "Carne",
+    "salumi": "Salumi",
+    "pesce": "Pesce",
+    "diavola": "Diavola",
+    "quattro_stagioni": "4 Stagioni",
+    "capricciosa": "Capricciosa",
+    "tonno": "Tonno",
+}
+PIZZA_TEGLIA_KCAL = {
+    "margherita": 200,
+    "patate": 250,
+    "verdure": 190,
+    "carne": 270,
+    "salumi": 280,
+    "pesce": 230,
+}
+PIZZA_PIATTO_KCAL = {
+    "margherita": 720,
+    "diavola": 850,
+    "quattro_stagioni": 900,
+    "capricciosa": 940,
+    "verdure": 760,
+    "tonno": 820,
+}
+PIZZA_TO_PLATE = {
+    "margherita": "formaggio",
+    "patate": "verdure",
+    "verdure": "verdure",
+    "carne": "carne",
+    "salumi": "affettati",
+    "pesce": "pesce",
+    "diavola": "carne",
+    "quattro_stagioni": "carne",
+    "capricciosa": "carne",
+    "tonno": "pesce",
+}
+
+DRINK_KINDS = {
+    "bicchiere": ("Bicchiere", 200),
+    "bottiglietta": ("Bottiglietta", 500),
+    "thermos": ("Thermos", 400),
+    "bottiglia": ("Bottiglia 1 L", 1000),
+}
+DRINK_TARGET_ML = 2000
 
 CONDIMENTO_LABELS = {
     "carne": "Carne",
@@ -99,17 +182,35 @@ CONDIMENTO_LABELS = {
     "legumi": "Legumi",
     "formaggio": "Formaggio",
     "pomodoro": "Sugo semplice",
+    "affettati": "Affettati",
 }
+# Delta rispetto a pasta/riso con sugo pomodoro normale (già nel base).
+CONDIMENTO_KCAL = {
+    "pomodoro": 0,
+    "verdure": 25,
+    "legumi": 70,
+    "uova": 90,
+    "formaggio": 80,
+    "carne": 130,
+    "pesce": 100,
+}
+SUGO_KCAL = {"scarso": -60, "normale": 0, "abbondante": 80}
 
 # Se il piatto è già proteina/verdura, il mix si capisce dal nome.
 FOOD_PLATE_KIND = {
     "Pollo": "carne",
     "Manzo": "carne",
     "Carne": "carne",
-    "Affettati": "carne",
-    "Panino affettati": "carne",
+    "Affettati": "affettati",
+    "Panino affettati": "affettati",
+    "Antipasto affettati": "affettati",
+    "Antipasto pesce": "pesce",
+    "Antipasto formaggi": "formaggio",
+    "Antipasto verdure": "verdure",
     "Insalata di pollo": "carne",
     "Hamburger": "carne",
+    "Hamburger di vitello": "carne",
+    "Hamburger fast food": "carne",
     "Wurstel e patatine": "carne",
     "Pesce": "pesce",
     "Uova": "uova",
@@ -183,6 +284,15 @@ def init_cibo_db() -> None:
                 kcal INTEGER NOT NULL,
                 created_at TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS drinks (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                drink_date TEXT NOT NULL,
+                kind TEXT NOT NULL,
+                qty INTEGER NOT NULL DEFAULT 1,
+                ml INTEGER NOT NULL,
+                created_at TEXT NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS food_stats (
                 user_id INTEGER NOT NULL,
                 food_id INTEGER NOT NULL,
@@ -198,6 +308,9 @@ def init_cibo_db() -> None:
         _ensure_column(conn, "meal_items", "extra_note", "extra_note TEXT")
         _ensure_column(conn, "meal_items", "condimento", "condimento TEXT")
         _ensure_column(conn, "foods", "context", "context TEXT")
+        conn.execute(
+            "UPDATE foods SET name = 'Ristorante' WHERE name = 'Cena al ristorante'"
+        )
         for row in SEED_FOODS:
             if len(row) == 7:
                 name, family, kcal, slot, extras, brand, unit = row
@@ -217,6 +330,7 @@ def init_cibo_db() -> None:
                        VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
                     (name, family, kcal, slot, extras, brand, unit, context),
                 )
+        conn.execute("UPDATE foods SET is_active=0 WHERE name = ?", ("Hamburger",))
         conn.commit()
     finally:
         conn.close()
@@ -244,18 +358,27 @@ def format_day_it(value) -> str:
 
 def plate_kind(name: str | None, condimento: str | None) -> str | None:
     if condimento:
-        return condimento
+        if condimento in PIZZA_TO_PLATE:
+            return PIZZA_TO_PLATE[condimento]
+        if condimento in CONDIMENTO_LABELS:
+            return condimento
     return FOOD_PLATE_KIND.get(name or "")
 
 
-def extra_kcal(food_extras: str | None, sugo: str | None, formaggio: bool, cottura: str | None, olio: bool) -> int:
+def extra_kcal(
+    food_extras: str | None,
+    sugo: str | None,
+    formaggio: bool,
+    cottura: str | None,
+    olio: bool,
+    condimento: str | None = None,
+) -> int:
     extra = 0
-    kinds = (food_extras or "").split(",")
+    kinds = _kinds(food_extras)
     if "sugo" in kinds:
-        if sugo == "scarso":
-            extra -= 60
-        elif sugo == "abbondante":
-            extra += 80
+        extra += SUGO_KCAL.get(sugo or "normale", 0)
+    if "condimento" in kinds and condimento in CONDIMENTO_KCAL:
+        extra += CONDIMENTO_KCAL[condimento]
     if "olio" in kinds and olio:
         extra += 90
     if formaggio:
@@ -280,18 +403,23 @@ def calc_kcal(
     qty: int = 1,
     extra_note: str | None = None,
     unit: str | None = None,
+    condimento: str | None = None,
 ) -> int:
     kinds = _kinds(food_extras)
     qty = max(1, int(qty or 1))
     if "coffee" in kinds:
         return COFFEE_KCAL.get(extra_note or "medio", 5) * qty
+    if "pizza" in kinds:
+        if extra_note == "teglia":
+            return PIZZA_TEGLIA_KCAL.get(condimento or "margherita", 200) * qty
+        return PIZZA_PIATTO_KCAL.get(condimento or "margherita", 720)
     if "pezzi" in kinds or unit == "pezzo":
         return max(0, int(base_m) * qty)
     size = size if size in SIZE_MULT else "M"
     if "fetta" in kinds or unit == "fetta":
         return max(0, int(round(base_m * SIZE_MULT[size])) * qty)
     raw = int(round(base_m * SIZE_MULT[size])) + extra_kcal(
-        food_extras, sugo, bool(formaggio), cottura, bool(olio)
+        food_extras, sugo, bool(formaggio), cottura, bool(olio), condimento
     )
     return max(0, raw * qty)
 
@@ -412,6 +540,7 @@ def add_item(
             qty=qty,
             extra_note=extra_note,
             unit=unit,
+            condimento=condimento,
         )
         meal_id = _get_or_create_meal(conn, user_id, meal_date, slot)
         conn.execute(
@@ -430,7 +559,7 @@ def add_item(
                 datetime.now().isoformat(timespec="seconds"),
                 max(1, int(qty or 1)),
                 extra_note,
-                condimento if condimento in CONDIMENTO_LABELS else None,
+                condimento if condimento in CONDIMENTO_LABELS or condimento in PIZZA_LABELS else None,
             ),
         )
         conn.execute(
@@ -443,6 +572,160 @@ def add_item(
         )
         conn.commit()
         return {"ok": True, "kcal": kcal}
+    finally:
+        conn.close()
+
+
+def add_pane_slices(user_id: int, meal_date: str, slot: str, qty: int) -> dict:
+    try:
+        qty = int(qty or 0)
+    except (TypeError, ValueError):
+        qty = 0
+    if qty <= 0:
+        return {"ok": True, "skipped": True}
+    init_cibo_db()
+    conn = get_cibo_conn()
+    try:
+        food = conn.execute(
+            "SELECT id FROM foods WHERE name = ? AND is_active = 1",
+            ("Pane",),
+        ).fetchone()
+        if not food:
+            return {"ok": False, "error": "Pane non in catalogo"}
+        food_id = food["id"]
+    finally:
+        conn.close()
+    return add_item(user_id, meal_date, slot, food_id, size="M", qty=qty)
+
+
+def _food_id_by_name(name: str) -> int | None:
+    init_cibo_db()
+    conn = get_cibo_conn()
+    try:
+        row = conn.execute(
+            "SELECT id FROM foods WHERE name = ? AND is_active = 1",
+            (name,),
+        ).fetchone()
+        return row["id"] if row else None
+    finally:
+        conn.close()
+
+
+def add_restaurant_dinner(user_id: int, meal_date: str, data: dict) -> dict:
+    """Menu fuori: ogni portata è una riga, così il mix carne/pesce/affettati resta vero."""
+    slot = data.get("slot") or "cena"
+    if slot not in SLOT_ORDER:
+        slot = "cena"
+    total = 0
+
+    def _int(key, default=0):
+        try:
+            return int(data.get(key) or default)
+        except (TypeError, ValueError):
+            return default
+
+    def take(name, **kwargs):
+        nonlocal total
+        fid = _food_id_by_name(name)
+        if not fid:
+            return {"ok": False, "error": f"Manca {name} nel catalogo"}
+        res = add_item(user_id, meal_date, slot, fid, **kwargs)
+        if res.get("ok"):
+            total += int(res.get("kcal") or 0)
+        return res
+
+    antipasto = data.get("antipasto") or "none"
+    anti_map = {
+        "affettati": "Antipasto affettati",
+        "pesce": "Antipasto pesce",
+        "formaggi": "Antipasto formaggi",
+        "verdure": "Antipasto verdure",
+    }
+    if antipasto == "misto":
+        take("Antipasto affettati", size="S", extra_note="ristorante")
+        take("Antipasto pesce", size="S", extra_note="ristorante")
+    elif antipasto in anti_map:
+        take(anti_map[antipasto], extra_note="ristorante")
+
+    n_primi = min(2, max(0, _int("primi", 0)))
+    for i in range(1, n_primi + 1):
+        tipo = data.get(f"primo{i}_tipo") or "pasta"
+        nome = "Riso" if tipo == "risotto" else "Pasta"
+        take(
+            nome,
+            size="L",
+            sugo=data.get(f"primo{i}_sugo") or "normale",
+            condimento=data.get(f"primo{i}_condimento") or "pomodoro",
+            extra_note=f"{i}° primo",
+        )
+
+    secondo = data.get("secondo") or "none"
+    secondo_map = {"carne": "Carne", "pesce": "Pesce", "affettati": "Affettati"}
+    if secondo in secondo_map:
+        take(
+            secondo_map[secondo],
+            size="L",
+            cottura="padella" if secondo == "carne" else "griglia",
+            extra_note="secondo",
+        )
+
+    contorno = data.get("contorno") or "none"
+    if contorno == "verdure":
+        take("Verdure cotte", extra_note="ristorante")
+    elif contorno == "patate":
+        take("Patate", extra_note="ristorante")
+
+    if (data.get("dolce") or "") in ("1", "on", "si", "sì"):
+        take("Dolce ristorante", extra_note="ristorante")
+
+    vino = min(8, max(0, _int("vino", 0)))
+    if vino:
+        take("Vino", qty=vino, extra_note="ristorante")
+
+    pane = min(12, max(0, _int("pane_qty", 0)))
+    if pane:
+        res = add_pane_slices(user_id, meal_date, slot, pane)
+        if res.get("ok") and res.get("kcal"):
+            total += int(res["kcal"])
+
+    if total <= 0:
+        return {"ok": False, "error": "Segna almeno una portata del menu."}
+    return {"ok": True, "kcal": total}
+
+
+def add_drink(user_id: int, drink_date: str, kind: str, qty: int = 1) -> dict:
+    init_cibo_db()
+    if kind not in DRINK_KINDS:
+        return {"ok": False, "error": "Tipo di bevanda non valido"}
+    qty = max(1, int(qty or 1))
+    label, unit_ml = DRINK_KINDS[kind]
+    ml = unit_ml * qty
+    conn = get_cibo_conn()
+    try:
+        conn.execute(
+            """INSERT INTO drinks (user_id, drink_date, kind, qty, ml, created_at)
+               VALUES (?, ?, ?, ?, ?, ?)""",
+            (user_id, drink_date, kind, qty, ml, datetime.now().isoformat(timespec="seconds")),
+        )
+        conn.commit()
+        return {"ok": True, "ml": ml, "label": label}
+    finally:
+        conn.close()
+
+
+def delete_drink(user_id: int, drink_id: int) -> bool:
+    init_cibo_db()
+    conn = get_cibo_conn()
+    try:
+        row = conn.execute(
+            "SELECT id FROM drinks WHERE id = ? AND user_id = ?",
+            (drink_id, user_id),
+        ).fetchone()
+        if not row:
+            return False
+        conn.execute("DELETE FROM drinks WHERE id = ?", (drink_id,))
+        conn.commit()
+        return True
     finally:
         conn.close()
 
@@ -531,7 +814,8 @@ def day_log(user_id: int, meal_date: str) -> dict:
         for r in rows:
             item = dict(r)
             kind = plate_kind(item.get("name"), item.get("condimento"))
-            item["condimento_label"] = CONDIMENTO_LABELS.get(kind or "", "")
+            raw_cond = item.get("condimento")
+            item["condimento_label"] = PIZZA_LABELS.get(raw_cond or "") or CONDIMENTO_LABELS.get(raw_cond or "") or CONDIMENTO_LABELS.get(kind or "", "")
             meals[r["slot"]]["dishes"].append(item)
             meals[r["slot"]]["kcal"] += r["kcal"]
             total += r["kcal"]
@@ -546,6 +830,17 @@ def day_log(user_id: int, meal_date: str) -> dict:
                 by_slot[f["typical_slot"]].append(f)
             if f.get("brand"):
                 branded.append(f)
+        drink_rows = conn.execute(
+            """SELECT * FROM drinks WHERE user_id = ? AND drink_date = ? ORDER BY id""",
+            (user_id, meal_date),
+        ).fetchall()
+        drinks = []
+        drink_ml = 0
+        for d in drink_rows:
+            item = dict(d)
+            item["label"] = DRINK_KINDS.get(d["kind"], (d["kind"], d["ml"]))[0]
+            drinks.append(item)
+            drink_ml += d["ml"]
         return {
             "date": meal_date,
             "meals": [meals[k] for k in SLOT_ORDER],
@@ -556,6 +851,12 @@ def day_log(user_id: int, meal_date: str) -> dict:
             "by_slot": dict(by_slot),
             "branded": branded,
             "family_labels": FAMILY_LABELS,
+            "drinks": drinks,
+            "drink_ml": drink_ml,
+            "drink_target": DRINK_TARGET_ML,
+            "drink_kinds": [
+                {"key": k, "label": lab, "ml": ml} for k, (lab, ml) in DRINK_KINDS.items()
+            ],
         }
     finally:
         conn.close()

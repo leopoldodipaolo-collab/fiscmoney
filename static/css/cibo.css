@@ -16,8 +16,11 @@ html, body {
   background: radial-gradient(1200px 600px at 10% -10%, #3a2a20, transparent 50%), var(--cibo-bg);
   color: var(--cibo-text);
   font-family: "Segoe UI", system-ui, sans-serif;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
 }
-.cibo-app { max-width: 720px; margin: 0 auto; padding: 0 16px 96px; }
+html::-webkit-scrollbar, body::-webkit-scrollbar { display: none; }
+.cibo-app { max-width: 720px; margin: 0 auto; padding: 0 16px 96px; scrollbar-width: none; }
 .cibo-top {
   display: flex; align-items: center; justify-content: space-between;
   padding: 16px 0 10px; position: sticky; top: 0; z-index: 20;
@@ -99,7 +102,7 @@ html, body {
 .cibo-ring-label b { font-size: 1.7rem; letter-spacing: -0.04em; line-height: 1; }
 .cibo-ring-label span { margin-top: 4px; font-size: 0.65rem; color: var(--cibo-muted); text-transform: uppercase; letter-spacing: 0.08em; font-weight: 700; }
 .cibo-stage-copy { margin: 0 0 12px; color: #d7c4b2; font-size: 0.86rem; line-height: 1.45; }
-.cibo-slots-mini { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.cibo-slots-mini { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .cibo-mini {
   display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
   padding: 9px 10px; border-radius: 14px; cursor: pointer; text-align: left;
@@ -159,38 +162,117 @@ html, body {
 }
 .cibo-x { background: none; border: 0; color: var(--cibo-muted); font-size: 1.2rem; cursor: pointer; }
 .sheet {
-  display: none; position: fixed; inset: 0; z-index: 40;
-  background: rgba(10, 6, 4, 0.72); align-items: flex-end; justify-content: center;
+  display: none; position: fixed; inset: 0; z-index: 400;
+  background: rgba(8, 5, 3, 0.62); align-items: flex-end; justify-content: center;
+  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
 }
 .sheet.open { display: flex; }
 .sheet-card {
-  width: min(560px, 100%); max-height: 88vh; overflow: auto;
-  background: var(--cibo-bg2); border: 1px solid var(--cibo-line);
-  border-radius: 22px 22px 0 0; padding: 16px 16px 28px;
+  width: min(560px, 100%); max-height: 92vh; overflow: auto;
+  background: linear-gradient(180deg, rgba(48, 36, 28, 0.97), #16110e 38%);
+  border: 1px solid color-mix(in srgb, var(--theme, #d4a373) 45%, transparent);
+  border-radius: 28px 28px 0 0; padding: 8px 0 20px;
+  box-shadow: 0 -24px 80px rgba(0,0,0,.55), 0 0 0 1px rgba(255,236,210,.06) inset;
+  --theme: #d4a373;
+  animation: sheetUp .38s cubic-bezier(.16,1,.3,1);
+  scrollbar-width: none;
+  -ms-overflow-style: none;
 }
-.sheet-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
-.sheet-head strong { font-size: 1.05rem; }
+.sheet-card::-webkit-scrollbar { width: 0; height: 0; display: none; }
+@keyframes sheetUp {
+  from { transform: translateY(40px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+.sheet-handle {
+  display: block; width: 48px; height: 5px; margin: 4px auto 10px; padding: 0; border: 0;
+  border-radius: 99px; background: rgba(255, 236, 210, 0.28); cursor: pointer;
+}
+.sheet-pad { padding: 4px 18px 0; }
+.sheet-banner {
+  position: relative; padding: 22px 18px 18px;
+  background: linear-gradient(160deg, color-mix(in srgb, var(--theme) 38%, #1f1814), #1a1410 70%);
+  border-bottom: 1px solid color-mix(in srgb, var(--theme) 35%, transparent);
+}
+.sheet-banner h2 { margin: 4px 0 0; font-size: 1.65rem; letter-spacing: -0.04em; }
+.sheet-emoji { font-size: 1.8rem; filter: drop-shadow(0 6px 12px rgba(0,0,0,.35)); }
+.sheet-kicker {
+  margin: 8px 0 0; font-size: 0.68rem; letter-spacing: 0.16em; text-transform: uppercase;
+  font-weight: 800; color: var(--theme);
+}
+.sheet-lead { margin: 6px 0 0; color: #d7c4b2; font-size: 0.86rem; line-height: 1.4; max-width: 22rem; }
+.ask-kcal {
+  margin: 10px 0 0; font-size: 1.35rem; font-weight: 800; letter-spacing: -0.03em;
+  color: #fff8ef;
+}
+.sheet-close {
+  position: absolute; top: 12px; right: 12px; z-index: 6;
+  width: 40px; height: 40px; pointer-events: auto;
+  border: 1px solid rgba(255,255,255,.18); border-radius: 14px;
+  background: rgba(10, 8, 6, 0.65); color: #fff; font-size: 1.35rem; line-height: 1; cursor: pointer;
+}
+.sheet-banner-ask { display: block; }
+.sheet-banner-ask .ghost { margin-bottom: 8px; }
+.theme-colazione { --theme: #f0b27a; }
+.theme-merenda_am { --theme: #86efac; }
+.theme-pranzo { --theme: #fbbf24; }
+.theme-merenda { --theme: #f9a8d4; }
+.theme-cena { --theme: #93c5fd; }
+.cibo-slot.theme-colazione { border-color: rgba(240, 178, 122, 0.28); }
+.cibo-slot.theme-merenda_am { border-color: rgba(134, 239, 172, 0.28); }
+.cibo-slot.theme-pranzo { border-color: rgba(251, 191, 36, 0.28); }
+.cibo-slot.theme-merenda { border-color: rgba(249, 168, 212, 0.28); }
+.cibo-slot.theme-cena { border-color: rgba(147, 197, 253, 0.28); }
+.sheet-card.theme-colazione, .sheet-card.theme-merenda_am, .sheet-card.theme-pranzo,
+.sheet-card.theme-merenda, .sheet-card.theme-cena { border-color: color-mix(in srgb, var(--theme) 40%, transparent); }
+.chip:hover { border-color: var(--theme); }
+.seg label:has(input:checked) { background: var(--theme); color: #1a120c; }
+.save { background: var(--theme); }
 .cibo-search {
   width: 100%; padding: 12px; border-radius: 14px; margin: 8px 0 12px;
   border: 1px solid var(--cibo-line); background: #16110e; color: var(--cibo-text);
 }
+.chip-group {
+  margin: 12px 0 10px; padding: 12px;
+  border-radius: 16px; background: rgba(0,0,0,.22);
+  border: 1px solid rgba(255, 236, 210, 0.07);
+}
+.chip-group h4 {
+  margin: 0 0 10px; font-size: 0.7rem; letter-spacing: 0.12em; text-transform: uppercase;
+  font-weight: 800; color: var(--theme, var(--cibo-accent));
+}
+.sheet-done {
+  width: 100%; margin: 16px 0 8px; padding: 13px; border-radius: 14px; cursor: pointer;
+  border: 1px solid rgba(255,236,210,.16); background: rgba(255,255,255,.04);
+  color: #f6efe6; font-weight: 800;
+}
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip.fam-bevande { border-color: rgba(147, 197, 253, 0.4); background: rgba(30, 58, 90, 0.45); }
+.chip.fam-dolci { border-color: rgba(249, 168, 212, 0.4); }
+.chip.fam-frutta { border-color: rgba(134, 239, 172, 0.4); }
+.chip.fam-frutta_secca { border-color: rgba(217, 119, 6, 0.5); background: rgba(120, 53, 15, 0.28); }
+.chip.fam-proteine { border-color: rgba(252, 165, 165, 0.4); }
+.chip.fam-pane { border-color: rgba(253, 186, 116, 0.55); background: rgba(120, 53, 15, 0.35); }
+.chip.fam-ristorante { border-color: rgba(251, 191, 36, 0.55); background: rgba(120, 53, 15, 0.45); }
+.chip.fam-verdure { border-color: rgba(163, 230, 53, 0.35); }
 .chip {
   border: 1px solid var(--cibo-line); background: #16110e; color: var(--cibo-text);
   border-radius: 999px; padding: 8px 12px; font-size: 0.8rem; font-weight: 700; cursor: pointer;
 }
 .chip small { display: block; color: var(--cibo-muted); font-size: 0.65rem; font-weight: 600; }
-.chip:hover { border-color: var(--cibo-accent); }
+.chip:hover { border-color: var(--theme, var(--cibo-accent)); }
 .prompt { display: none; margin: 12px 0; }
 .prompt.show { display: block; }
-.prompt p { margin: 0 0 8px; color: var(--cibo-accent); font-size: 0.8rem; font-weight: 800; }
+.prompt p { margin: 0 0 8px; color: var(--theme, var(--cibo-accent)); font-size: 0.8rem; font-weight: 800; }
+.course { margin: 14px 0 16px; padding-top: 10px; border-top: 1px solid var(--cibo-line); }
+.course:first-of-type { border-top: 0; padding-top: 0; }
+.course p { margin: 0 0 8px; color: var(--theme, var(--cibo-accent)); font-size: 0.8rem; font-weight: 800; }
 .seg { display: flex; flex-wrap: wrap; gap: 6px; }
 .seg label {
   cursor: pointer; padding: 9px 12px; border-radius: 12px;
   border: 1px solid var(--cibo-line); font-size: 0.8rem; font-weight: 700;
 }
 .seg input { display: none; }
-.seg label:has(input:checked) { background: var(--cibo-accent); color: #2a1810; border-color: transparent; }
+.seg label:has(input:checked) { background: var(--theme, var(--cibo-accent)); color: #1a120c; border-color: transparent; }
 .qty { display: flex; align-items: center; gap: 10px; }
 .qty button {
   width: 40px; height: 40px; border-radius: 12px; border: 1px solid var(--cibo-line);
@@ -199,7 +281,7 @@ html, body {
 .qty input { width: 56px; text-align: center; background: transparent; border: 0; color: var(--cibo-text); font-weight: 800; font-size: 1.2rem; }
 .save {
   width: 100%; margin-top: 8px; padding: 13px; border: 0; border-radius: 14px;
-  background: var(--cibo-accent); color: #2a1810; font-weight: 800; cursor: pointer;
+  background: var(--theme, var(--cibo-accent)); color: #1a120c; font-weight: 800; cursor: pointer;
 }
 .linkish { color: var(--cibo-accent); font-size: 0.8rem; font-weight: 700; }
 .cibo-nav {
@@ -231,3 +313,16 @@ html, body {
 }
 .bar { height: 7px; border-radius: 99px; background: #3a2f28; overflow: hidden; margin: 6px 0 12px; }
 .bar > i { display: block; height: 100%; background: linear-gradient(90deg, var(--cibo-accent), var(--cibo-accent-2)); }
+.cibo-water-taps { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0 12px; }
+.cibo-water-taps form { margin: 0; }
+.cibo-tap {
+  width: 100%; padding: 12px 10px; border-radius: 14px; cursor: pointer; text-align: left;
+  border: 1px solid rgba(125, 211, 252, 0.28); background: rgba(14, 116, 144, 0.18);
+  color: #e0f2fe; font-weight: 800; font-size: 0.82rem;
+}
+.cibo-tap small { display: block; color: #7dd3fc; font-weight: 650; font-size: 0.68rem; margin-top: 2px; }
+.cibo-newfood { margin-top: 12px; padding-top: 8px; }
+.cibo-newfood input, .cibo-newfood select {
+  width: 100%; margin-top: 8px; padding: 10px 12px; border-radius: 12px;
+  border: 1px solid var(--cibo-line); background: #16110e; color: var(--cibo-text);
+}

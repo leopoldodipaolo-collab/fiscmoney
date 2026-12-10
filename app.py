@@ -81,7 +81,11 @@ from services.investment_engine import (
 from services.cibo_engine import (
     init_cibo_db,
     add_item as cibo_add_item,
+    add_pane_slices as cibo_add_pane_slices,
+    add_restaurant_dinner as cibo_add_restaurant_dinner,
     add_custom_food as cibo_add_custom_food,
+    add_drink as cibo_add_drink,
+    delete_drink as cibo_delete_drink,
     delete_item as cibo_delete_item,
     copy_yesterday as cibo_copy_yesterday_items,
     day_log as cibo_day_log,
@@ -6156,6 +6160,19 @@ def cibo_home():
     )
 
 
+@app.route("/cibo/ristorante", methods=["POST"], endpoint="cibo_ristorante")
+@login_required
+def cibo_ristorante():
+    user_id = session.get("user_id")
+    day = request.form.get("date") or datetime.now().strftime("%Y-%m-%d")
+    res = cibo_add_restaurant_dinner(user_id, day, request.form)
+    if not res.get("ok"):
+        flash(res.get("error") or "Menu non registrato.", "error")
+    else:
+        flash(f"Ristorante · {res.get('kcal', 0)} kcal, portate separate per il mix.", "success")
+    return redirect(url_for("cibo_home", date=day, view="oggi"))
+
+
 @app.route("/cibo/catalogo", endpoint="cibo_catalogo")
 @login_required
 def cibo_catalogo():
@@ -6181,7 +6198,7 @@ def cibo_add():
         qty = int(request.form.get("qty") or 1)
     except ValueError:
         qty = 1
-    extra_note = request.form.get("extra_note") or request.form.get("coffee")
+    extra_note = request.form.get("extra_note") or request.form.get("coffee") or request.form.get("pizza_format")
     res = cibo_add_item(
         user_id,
         day,
@@ -6198,6 +6215,64 @@ def cibo_add():
     )
     if not res.get("ok"):
         flash(res.get("error") or "Impossibile registrare il piatto.", "error")
+        return redirect(url_for("cibo_home", date=day, view="oggi"))
+    try:
+        pane_qty = int(request.form.get("pane_qty") or 0)
+    except ValueError:
+        pane_qty = 0
+    if pane_qty > 0:
+        cibo_add_pane_slices(user_id, day, request.form.get("slot") or "pranzo", pane_qty)
+    return redirect(url_for("cibo_home", date=day, view="oggi"))
+
+
+@app.route("/cibo/nuovo", methods=["POST"])
+@login_required
+def cibo_nuovo():
+    user_id = session.get("user_id")
+    day = request.form.get("date") or datetime.now().strftime("%Y-%m-%d")
+    slot = request.form.get("slot") or "pranzo"
+    try:
+        kcal = int(request.form.get("kcal") or 80)
+    except ValueError:
+        kcal = 80
+    created = cibo_add_custom_food(
+        name=request.form.get("name") or "",
+        kcal=kcal,
+        family=request.form.get("family") or "frutta",
+        brand=(request.form.get("brand") or "").strip() or None,
+        unit=request.form.get("unit") or "porzione",
+        slot=slot,
+    )
+    if not created.get("ok"):
+        flash(created.get("error") or "Impossibile creare il cibo.", "error")
+        return redirect(url_for("cibo_home", date=day, view="oggi"))
+    res = cibo_add_item(user_id, day, slot, created["id"], size="M", qty=1)
+    if res.get("ok"):
+        flash("Aggiunto al pasto e salvato nel catalogo.", "success")
+    else:
+        flash(res.get("error") or "Creato nel catalogo, ma non registrato nel pasto.", "warning")
+    return redirect(url_for("cibo_home", date=day, view="oggi"))
+
+
+@app.route("/cibo/acqua", methods=["POST"])
+@login_required
+def cibo_acqua():
+    user_id = session.get("user_id")
+    day = request.form.get("date") or datetime.now().strftime("%Y-%m-%d")
+    try:
+        qty = int(request.form.get("qty") or 1)
+    except ValueError:
+        qty = 1
+    cibo_add_drink(user_id, day, request.form.get("kind") or "bicchiere", qty)
+    return redirect(url_for("cibo_home", date=day, view="oggi"))
+
+
+@app.route("/cibo/acqua/<int:drink_id>/delete", methods=["POST"])
+@login_required
+def cibo_acqua_delete(drink_id):
+    user_id = session.get("user_id")
+    day = request.form.get("date") or datetime.now().strftime("%Y-%m-%d")
+    cibo_delete_drink(user_id, drink_id)
     return redirect(url_for("cibo_home", date=day, view="oggi"))
 
 

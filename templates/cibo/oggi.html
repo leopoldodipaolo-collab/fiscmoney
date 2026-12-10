@@ -37,7 +37,7 @@
       <p class="cibo-stage-copy">Due tap: alimento, poi solo le domande giuste. Anello su ~2.000 kcal, solo come riferimento visivo.</p>
       <div class="cibo-slots-mini">
         {% for meal in log.meals %}
-        <button type="button" class="cibo-mini {% if meal.dishes %}on{% endif %}" onclick="openPick('{{ meal.key }}', '{{ meal.label }}')">
+        <button type="button" class="cibo-mini theme-{{ meal.key }} {% if meal.dishes %}on{% endif %}" onclick="openPick('{{ meal.key }}', '{{ meal.label }}')">
           <i>{{ meal.icon }}</i>
           <strong>{{ meal.label }}</strong>
           <em>{% if meal.kcal %}{{ meal.kcal }}{% else %}—{% endif %}</em>
@@ -53,7 +53,7 @@
 </section>
 
 {% for meal in log.meals %}
-<section class="cibo-slot">
+<section class="cibo-slot theme-{{ meal.key }}">
   <h2>{{ meal.icon }} {{ meal.label }} <em>{{ meal.kcal }} kcal</em></h2>
   {% if not meal.dishes %}
     <div class="cibo-empty">Vuoto</div>
@@ -64,9 +64,14 @@
       <div class="nm">{{ it.name }}{% if it.brand %} · {{ it.brand }}{% endif %}</div>
       <div class="meta">
         {{ it.kcal }} kcal
-        {% if it.extra_note %} · {{ it.extra_note }}{% endif %}
-        {% if it.qty and it.qty > 1 %} · ×{{ it.qty }}{% endif %}
-        {% if it.unit == 'fetta' %} · fetta {{ it.size }}{% endif %}
+        {% if it.extra_note == 'teglia' %} · teglia
+        {% elif it.extra_note == 'piatto' %} · piatto
+        {% elif it.extra_note %} · {{ it.extra_note }}{% endif %}
+        {% if it.unit == 'fetta' %} · {{ it.qty or 1 }} fette
+        {% elif it.qty and it.qty > 1 %} · ×{{ it.qty }}{% endif %}
+        {% if it.unit != 'fetta' and it.size == 'S' %} · piccolo
+        {% elif it.unit != 'fetta' and it.size == 'L' %} · grande
+        {% endif %}
         {% if it.condimento_label %} · {{ it.condimento_label }}{% endif %}
         {% if it.extra_sugo %} · sugo {{ it.extra_sugo }}{% endif %}
         {% if it.extra_cottura %} · {{ it.extra_cottura }}{% endif %}
@@ -81,6 +86,32 @@
   <button type="button" class="cibo-addbtn" onclick="openPick('{{ meal.key }}', '{{ meal.label }}')">+ Aggiungi</button>
 </section>
 {% endfor %}
+
+<section class="cibo-slot cibo-water">
+  <h2>💧 Acqua <em>{{ log.drink_ml }} / {{ log.drink_target }} ml</em></h2>
+  <p class="muted" style="margin:0 0 10px;">A parte dal cibo: bicchieri, bottigliette, thermos. Obiettivo visivo 2 litri.</p>
+  <div class="bar"><i style="width:{{ [100, (log.drink_ml / log.drink_target * 100)|int]|min }}%"></i></div>
+  <div class="cibo-water-taps">
+    {% for k in log.drink_kinds %}
+    <form method="post" action="{{ url_for('cibo_acqua') }}">
+      <input type="hidden" name="date" value="{{ day }}">
+      <input type="hidden" name="kind" value="{{ k.key }}">
+      <input type="hidden" name="qty" value="1">
+      <button type="submit" class="cibo-tap">+ {{ k.label }}<small>{{ k.ml }} ml</small></button>
+    </form>
+    {% endfor %}
+  </div>
+  {% for d in log.drinks %}
+  <div class="cibo-row">
+    <div class="nm">{{ d.label }}{% if d.qty > 1 %} ×{{ d.qty }}{% endif %}</div>
+    <div class="meta">{{ d.ml }} ml</div>
+    <form method="post" action="{{ url_for('cibo_acqua_delete', drink_id=d.id) }}">
+      <input type="hidden" name="date" value="{{ day }}">
+      <button class="cibo-x" type="submit">×</button>
+    </form>
+  </div>
+  {% endfor %}
+</section>
 
 {% else %}
 <div class="cibo-hero">
@@ -97,7 +128,7 @@
 {% endfor %}
 {% if period.plates %}
   <h2 style="font-size:1rem;margin:18px 0 8px;">Nel piatto</h2>
-  <p class="muted" style="margin-top:0;">Quante volte carne, pesce, uova, verdure — anche come condimento di pasta o minestra.</p>
+  <p class="muted" style="margin-top:0;">Quante volte carne, affettati, pesce, uova, verdure — anche condimento e portate al ristorante.</p>
   <div class="cibo-kpis" style="grid-template-columns: repeat(auto-fit, minmax(90px, 1fr));">
     {% for p in period.plates %}
     <div class="cibo-kpi"><b>{{ p.count }}</b><span>{{ p.label }}</span></div>
@@ -118,39 +149,68 @@
 
 {# Step 1: solo scelta alimento #}
 <div id="pickSheet" class="sheet" onclick="if(event.target===this) closeSheets()">
-  <div class="sheet-card">
-    <div class="sheet-head">
-      <strong id="pickTitle">Scegli</strong>
-      <button class="cibo-x" type="button" onclick="closeSheets()">×</button>
+  <div class="sheet-card" id="pickCard" onclick="event.stopPropagation()">
+    <button class="sheet-handle" type="button" onclick="closeSheets()" aria-label="Chiudi"></button>
+    <div class="sheet-banner">
+      <button class="sheet-close" type="button" onclick="closeSheets(); return false;" aria-label="Chiudi">×</button>
+      <div class="sheet-emoji" id="pickEmoji">☀️</div>
+      <p class="sheet-kicker" id="pickKicker">Pasto</p>
+      <h2 id="pickTitle">Scegli</h2>
+      <p class="sheet-lead" id="pickLead"></p>
     </div>
-    <input class="cibo-search" id="ciboSearch" type="search" placeholder="Cerca insalata, pasta, hamburger…" oninput="filterChips()">
-    <p class="muted" id="pickHint" style="margin-top:0;">I tuoi piatti per questo momento.</p>
-    <div class="chips" id="slotChips"></div>
-    <p class="muted" id="otherLabel" style="margin-top:16px;">Altro</p>
-    <div class="chips" id="otherChips"></div>
-    <p class="muted" style="margin-top:16px;">Frequenti</p>
-    <div class="chips" id="freqChips">
-      {% for f in log.frequent %}
-      <button type="button" class="chip" data-name="{{ f.name }} {{ f.brand or '' }}" onclick="chooseFood({{ f.id }})">
-        {{ f.name }}{% if f.brand %}<small>{{ f.brand }}</small>{% endif %}
-      </button>
-      {% endfor %}
+    <div class="sheet-pad">
+    <input class="cibo-search" id="ciboSearch" type="search" placeholder="Cerca in tutto il catalogo: mela, pasta, vitello…" oninput="filterChips()" autocomplete="off">
+    <div id="searchBox" style="display:none;">
+      <p class="muted" style="margin:0 0 8px;">Risultati</p>
+      <div id="searchHits"></div>
     </div>
-    <p style="margin-top:18px;">
-      <a class="linkish" href="{{ url_for('cibo_catalogo') }}">Apri catalogo (prodotti a pezzo) →</a>
-    </p>
+    <div id="featuredBox">
+      <p class="muted" id="pickHint" style="margin-top:0;">I tuoi piatti per questo momento. Per altro, cerca sopra.</p>
+      <div id="slotChips"></div>
+    </div>
+    <button type="button" class="cibo-addbtn" style="margin-top:16px;" onclick="toggleNewFood()">+ Non c’è in lista: nuovo cibo</button>
+    <form method="post" action="{{ url_for('cibo_nuovo') }}" id="newFoodForm" class="cibo-newfood" style="display:none;">
+      <input type="hidden" name="date" value="{{ day }}">
+      <input type="hidden" name="slot" id="newFoodSlot" value="pranzo">
+      <p class="muted">Lo salva nel catalogo e lo mette subito in questo pasto.</p>
+      <input name="name" required placeholder="Nome (es. Mela, Hamburger di vitello)">
+      <input name="kcal" type="number" min="0" max="2000" value="80" placeholder="Kcal stimate">
+      <select name="family">
+        <option value="frutta">Frutta</option>
+        <option value="frutta_secca">Frutta secca</option>
+        <option value="verdure">Verdure</option>
+        <option value="proteine">Proteine</option>
+        <option value="carboidrati">Carboidrati</option>
+        <option value="pane">Pane</option>
+        <option value="latticini">Latticini</option>
+        <option value="dolci">Dolci</option>
+        <option value="bevande">Bevande (non acqua)</option>
+      </select>
+      <select name="unit">
+        <option value="porzione">Porzione</option>
+        <option value="pezzo">Pezzo</option>
+        <option value="fetta">Fetta</option>
+      </select>
+      <button type="submit" class="save">Salva e registra</button>
+    </form>
+    <button type="button" class="sheet-done" onclick="closeSheets()">Chiudi</button>
+    </div>
   </div>
 </div>
 
 {# Step 2: solo le domande utili #}
 <div id="askSheet" class="sheet" onclick="if(event.target===this) closeSheets()">
-  <div class="sheet-card">
-    <div class="sheet-head">
+  <div class="sheet-card" id="askCard" onclick="event.stopPropagation()">
+    <button class="sheet-handle" type="button" onclick="closeSheets()" aria-label="Chiudi"></button>
+    <div class="sheet-banner sheet-banner-ask">
       <button class="ghost" type="button" onclick="backToPick()">← Indietro</button>
-      <button class="cibo-x" type="button" onclick="closeSheets()">×</button>
+      <button class="sheet-close" type="button" onclick="closeSheets(); return false;" aria-label="Chiudi">×</button>
+      <p class="sheet-kicker" id="askKicker">Dettaglio</p>
+      <h2 id="askTitle">Alimento</h2>
+      <p class="sheet-lead" id="askSub"></p>
+      <p class="ask-kcal" id="askKcalPreview"></p>
     </div>
-    <h2 id="askTitle" style="margin:8px 0 4px;font-size:1.2rem;">Alimento</h2>
-    <p class="muted" id="askSub"></p>
+    <div class="sheet-pad">
     <form method="post" action="{{ url_for('cibo_add') }}" id="ciboAddForm">
       <input type="hidden" name="date" value="{{ day }}">
       <input type="hidden" name="slot" id="ciboSlot" value="colazione">
@@ -166,11 +226,40 @@
         </div>
       </div>
       <div class="prompt" id="extraSize">
-        <p id="sizeLabel">Porzione</p>
+        <p id="sizeLabel">Quanto n’è?</p>
         <div class="seg">
-          <label><input type="radio" name="size" value="S"> Sottile / S</label>
-          <label><input type="radio" name="size" value="M" checked> Normale / M</label>
-          <label><input type="radio" name="size" value="L"> Grossa / L</label>
+          <label><input type="radio" name="size" value="S"> Piccolo <small id="kcalS"></small></label>
+          <label><input type="radio" name="size" value="M" checked> Normale <small id="kcalM"></small></label>
+          <label><input type="radio" name="size" value="L"> Grande <small id="kcalL"></small></label>
+        </div>
+      </div>
+      <div class="prompt" id="extraPizza">
+        <p>Che pizza?</p>
+        <div class="seg">
+          <label><input type="radio" name="pizza_format" value="teglia" checked> Teglia</label>
+          <label><input type="radio" name="pizza_format" value="piatto"> Piatto</label>
+        </div>
+      </div>
+      <div class="prompt" id="extraPizzaTeglia">
+        <p>Condimento (teglia) — salumi: mortadella, salame…</p>
+        <div class="seg">
+          <label><input type="radio" name="condimento" value="margherita" checked> Margherita</label>
+          <label><input type="radio" name="condimento" value="patate"> Patate</label>
+          <label><input type="radio" name="condimento" value="verdure"> Verdure</label>
+          <label><input type="radio" name="condimento" value="carne"> Carne</label>
+          <label><input type="radio" name="condimento" value="salumi"> Salumi</label>
+          <label><input type="radio" name="condimento" value="pesce"> Pesce</label>
+        </div>
+      </div>
+      <div class="prompt" id="extraPizzaPiatto">
+        <p>Tipo (piatto)</p>
+        <div class="seg">
+          <label><input type="radio" name="condimento" value="margherita"> Margherita</label>
+          <label><input type="radio" name="condimento" value="diavola"> Diavola</label>
+          <label><input type="radio" name="condimento" value="quattro_stagioni"> 4 Stagioni</label>
+          <label><input type="radio" name="condimento" value="capricciosa"> Capricciosa</label>
+          <label><input type="radio" name="condimento" value="verdure"> Verdure</label>
+          <label><input type="radio" name="condimento" value="tonno"> Tonno</label>
         </div>
       </div>
       <div class="prompt" id="extraQty">
@@ -181,41 +270,168 @@
           <button type="button" onclick="chgQty(1)">+</button>
         </div>
       </div>
+      <div class="prompt" id="extraPane">
+        <p>Con pane? Quante fette?</p>
+        <div class="qty">
+          <button type="button" onclick="chgPane(-1)">−</button>
+          <input type="number" name="pane_qty" id="ciboPaneQty" value="0" min="0" max="12">
+          <button type="button" onclick="chgPane(1)">+</button>
+        </div>
+      </div>
       <div class="prompt" id="extraCondimento">
         <p>Condimento / cosa c’è nel piatto?</p>
         <div class="seg">
-          <label><input type="radio" name="condimento" value="carne"> Carne</label>
-          <label><input type="radio" name="condimento" value="pesce"> Pesce</label>
-          <label><input type="radio" name="condimento" value="uova"> Uova</label>
-          <label><input type="radio" name="condimento" value="verdure"> Verdure</label>
-          <label><input type="radio" name="condimento" value="legumi"> Legumi</label>
-          <label><input type="radio" name="condimento" value="formaggio"> Formaggio</label>
-          <label><input type="radio" name="condimento" value="pomodoro"> Sugo semplice</label>
+          <label><input type="radio" name="condimento" value="pomodoro" checked> Sugo semplice <small>+0</small></label>
+          <label><input type="radio" name="condimento" value="verdure"> Verdure <small>+25</small></label>
+          <label><input type="radio" name="condimento" value="legumi"> Legumi <small>+70</small></label>
+          <label><input type="radio" name="condimento" value="uova"> Uova <small>+90</small></label>
+          <label><input type="radio" name="condimento" value="formaggio"> Formaggio <small>+80</small></label>
+          <label><input type="radio" name="condimento" value="carne"> Carne <small>+130</small></label>
+          <label><input type="radio" name="condimento" value="pesce"> Pesce <small>+100</small></label>
         </div>
       </div>
       <div class="prompt" id="extraSugo">
         <p>Quanto sugo?</p>
         <div class="seg">
-          <label><input type="radio" name="sugo" value="scarso"> scarso</label>
+          <label><input type="radio" name="sugo" value="scarso"> scarso <small>−60</small></label>
           <label><input type="radio" name="sugo" value="normale" checked> normale</label>
-          <label><input type="radio" name="sugo" value="abbondante"> abbondante</label>
+          <label><input type="radio" name="sugo" value="abbondante"> abbondante <small>+80</small></label>
         </div>
       </div>
       <div class="prompt" id="extraOlio">
-        <label><input type="checkbox" name="olio" value="1"> Olio extra</label>
+        <label><input type="checkbox" name="olio" value="1"> Olio extra <small>+90</small></label>
       </div>
       <div class="prompt" id="extraCottura">
         <p>Cottura</p>
         <div class="seg">
           <label><input type="radio" name="cottura" value="griglia" checked> griglia</label>
-          <label><input type="radio" name="cottura" value="padella"> padella</label>
+          <label><input type="radio" name="cottura" value="padella"> padella <small>+80</small></label>
         </div>
       </div>
       <div class="prompt" id="extraFormaggio">
-        <label><input type="checkbox" name="formaggio" value="1"> Formaggio extra</label>
+        <label><input type="checkbox" name="formaggio" value="1"> Formaggio extra <small>+70</small></label>
       </div>
       <button type="submit" class="save">Registra</button>
     </form>
+    </div>
+  </div>
+</div>
+
+<div id="restSheet" class="sheet" onclick="if(event.target===this) closeSheets()">
+  <div class="sheet-card theme-cena" id="restCard" onclick="event.stopPropagation()">
+    <button class="sheet-handle" type="button" onclick="closeSheets()" aria-label="Chiudi"></button>
+    <div class="sheet-banner sheet-banner-ask">
+      <button class="ghost" type="button" onclick="backToPickRest()">← Indietro</button>
+      <button class="sheet-close" type="button" onclick="closeSheets(); return false;" aria-label="Chiudi">×</button>
+      <p class="sheet-kicker" id="restKicker">Fuori</p>
+      <h2>Menu ristorante</h2>
+      <p class="sheet-lead">Ogni portata è un pezzo del mix: affettati ≠ carne ≠ pesce.</p>
+      <p class="ask-kcal" id="restKcalPreview"></p>
+    </div>
+    <div class="sheet-pad">
+    <form method="post" action="/cibo/ristorante" id="ciboRestForm">
+      <input type="hidden" name="date" value="{{ day }}">
+      <input type="hidden" name="slot" id="restSlot" value="cena">
+      <div class="course">
+        <p>Antipasto</p>
+        <div class="seg">
+          <label><input type="radio" name="antipasto" value="none" checked> No</label>
+          <label><input type="radio" name="antipasto" value="affettati"> Affettati</label>
+          <label><input type="radio" name="antipasto" value="pesce"> Pesce</label>
+          <label><input type="radio" name="antipasto" value="formaggi"> Formaggi</label>
+          <label><input type="radio" name="antipasto" value="verdure"> Verdure</label>
+          <label><input type="radio" name="antipasto" value="misto"> Misto</label>
+        </div>
+      </div>
+      <div class="course">
+        <p>Primi</p>
+        <div class="seg">
+          <label><input type="radio" name="primi" value="0"> 0</label>
+          <label><input type="radio" name="primi" value="1" checked> 1</label>
+          <label><input type="radio" name="primi" value="2"> 2</label>
+        </div>
+      </div>
+      <div class="course" id="restPrimo1">
+        <p>1° primo</p>
+        <div class="seg">
+          <label><input type="radio" name="primo1_tipo" value="pasta" checked> Pasta</label>
+          <label><input type="radio" name="primo1_tipo" value="risotto"> Risotto</label>
+        </div>
+        <div class="seg" style="margin-top:8px;">
+          <label><input type="radio" name="primo1_condimento" value="pomodoro" checked> Pomodoro</label>
+          <label><input type="radio" name="primo1_condimento" value="verdure"> Verdure</label>
+          <label><input type="radio" name="primo1_condimento" value="carne"> Carne</label>
+          <label><input type="radio" name="primo1_condimento" value="pesce"> Pesce</label>
+          <label><input type="radio" name="primo1_condimento" value="formaggio"> Formaggio</label>
+        </div>
+        <div class="seg" style="margin-top:8px;">
+          <label><input type="radio" name="primo1_sugo" value="scarso"> Sugo scarso</label>
+          <label><input type="radio" name="primo1_sugo" value="normale" checked> Normale</label>
+          <label><input type="radio" name="primo1_sugo" value="abbondante"> Abbondante</label>
+        </div>
+      </div>
+      <div class="course" id="restPrimo2">
+        <p>2° primo</p>
+        <div class="seg">
+          <label><input type="radio" name="primo2_tipo" value="pasta" checked> Pasta</label>
+          <label><input type="radio" name="primo2_tipo" value="risotto"> Risotto</label>
+        </div>
+        <div class="seg" style="margin-top:8px;">
+          <label><input type="radio" name="primo2_condimento" value="pomodoro" checked> Pomodoro</label>
+          <label><input type="radio" name="primo2_condimento" value="verdure"> Verdure</label>
+          <label><input type="radio" name="primo2_condimento" value="carne"> Carne</label>
+          <label><input type="radio" name="primo2_condimento" value="pesce"> Pesce</label>
+          <label><input type="radio" name="primo2_condimento" value="formaggio"> Formaggio</label>
+        </div>
+        <div class="seg" style="margin-top:8px;">
+          <label><input type="radio" name="primo2_sugo" value="scarso"> Sugo scarso</label>
+          <label><input type="radio" name="primo2_sugo" value="normale" checked> Normale</label>
+          <label><input type="radio" name="primo2_sugo" value="abbondante"> Abbondante</label>
+        </div>
+      </div>
+      <div class="course">
+        <p>Secondo</p>
+        <div class="seg">
+          <label><input type="radio" name="secondo" value="none"> No</label>
+          <label><input type="radio" name="secondo" value="carne" checked> Carne</label>
+          <label><input type="radio" name="secondo" value="pesce"> Pesce</label>
+          <label><input type="radio" name="secondo" value="affettati"> Affettati</label>
+        </div>
+      </div>
+      <div class="course">
+        <p>Contorno</p>
+        <div class="seg">
+          <label><input type="radio" name="contorno" value="none"> No</label>
+          <label><input type="radio" name="contorno" value="verdure" checked> Verdure</label>
+          <label><input type="radio" name="contorno" value="patate"> Patate</label>
+        </div>
+      </div>
+      <div class="course">
+        <p>Dolce</p>
+        <div class="seg">
+          <label><input type="radio" name="dolce" value="0" checked> No</label>
+          <label><input type="radio" name="dolce" value="1"> Sì</label>
+        </div>
+      </div>
+      <div class="course">
+        <p>Vino (calici)</p>
+        <div class="qty">
+          <button type="button" onclick="chgRest('vino',-1,0,8)">−</button>
+          <input type="number" name="vino" id="restVino" value="1" min="0" max="8">
+          <button type="button" onclick="chgRest('vino',1,0,8)">+</button>
+        </div>
+      </div>
+      <div class="course">
+        <p>Pane (fette)</p>
+        <div class="qty">
+          <button type="button" onclick="chgRest('pane',-1,0,12)">−</button>
+          <input type="number" name="pane_qty" id="restPane" value="0" min="0" max="12">
+          <button type="button" onclick="chgRest('pane',1,0,12)">+</button>
+        </div>
+      </div>
+      <button type="submit" class="save">Registra il menu</button>
+    </form>
+    </div>
   </div>
 </div>
 {% endblock %}
@@ -225,33 +441,129 @@
 <script>
 const CIBO_FOODS = Object.fromEntries((JSON.parse(document.getElementById('ciboFoodsJson').textContent) || []).map(f => [String(f.id), f]));
 const CIBO_WEEKEND = {{ 'true' if is_weekend else 'false' }};
-function chipBtn(f) {
-  return `<button type="button" class="chip" data-name="${(f.name+' '+(f.brand||'')).replace(/"/g,'')}" onclick="chooseFood(${f.id})">${f.name}${f.brand?`<small>${f.brand}</small>`:''}</button>`;
+const SLOT_UI = {
+  colazione: { emoji: '🌅', kicker: 'Alba', title: 'Colazione', lead: 'Caffè, fetta, pezzo. Il rituale del mattino.' },
+  merenda_am: { emoji: '🍎', kicker: 'Metà mattina', title: 'Merenda mattutina', lead: 'Frutta, mandorle, yogurt, un biscotto.' },
+  pranzo: { emoji: '☀️', kicker: 'A lavoro', title: 'Pranzo', lead: 'Ceci, insalata, pasta… e le fette di pane.' },
+  merenda: { emoji: '🍪', kicker: 'Pomeriggio', title: 'Merenda', lead: 'Frutta, secca, o un dolce. Non un secondo pranzo.' },
+  cena: { emoji: '🌙', kicker: 'A casa', title: 'Cena', lead: 'Carne, pastina, vellutata, contorni. Weekend a parte.' }
+};
+function applySlotTheme(slot) {
+  const ui = SLOT_UI[slot] || SLOT_UI.pranzo;
+  document.getElementById('pickCard').className = 'sheet-card theme-' + slot;
+  document.getElementById('askCard').className = 'sheet-card theme-' + slot;
+  document.getElementById('pickEmoji').textContent = ui.emoji;
+  document.getElementById('pickKicker').textContent = ui.kicker;
+  document.getElementById('pickTitle').textContent = ui.title;
+  document.getElementById('pickLead').textContent = ui.lead;
+  document.getElementById('askKicker').textContent = ui.kicker;
 }
-function closeSheets() {
+let currentSlot = 'colazione';
+const GROUP_META = {
+  bevande: { label: 'Bevande', icon: '☕' },
+  dolci: { label: 'Dolci', icon: '🍰' },
+  frutta: { label: 'Frutta', icon: '🍎' },
+  frutta_secca: { label: 'Frutta secca', icon: '🥜' },
+  latticini: { label: 'Latticini', icon: '🥛' },
+  carboidrati: { label: 'Piatti', icon: '🍝' },
+  pane: { label: 'Pane', icon: '🍞' },
+  ristorante: { label: 'Ristorante', icon: '🍽️' },
+  proteine: { label: 'Proteine', icon: '🥩' },
+  verdure: { label: 'Verdure e contorni', icon: '🥬' },
+  grassi: { label: 'Grassi', icon: '🫒' }
+};
+const SLOT_GROUP_ORDER = {
+  colazione: ['bevande', 'dolci', 'frutta', 'latticini', 'proteine'],
+  merenda_am: ['frutta', 'frutta_secca', 'dolci', 'latticini', 'bevande'],
+  pranzo: ['proteine', 'pane', 'carboidrati', 'verdure', 'latticini', 'bevande', 'ristorante'],
+  merenda: ['frutta', 'frutta_secca', 'dolci', 'bevande', 'latticini'],
+  cena: ['proteine', 'pane', 'carboidrati', 'verdure', 'latticini', 'bevande', 'ristorante']
+};
+function isRestMenu(f) {
+  return (f.extras || '').includes('ristorante') && (f.family === 'ristorante' || f.name === 'Ristorante' || f.name === 'Cena al ristorante');
+}
+function chipBtn(f) {
+  const fam = f.family || '';
+  const label = isRestMenu(f) ? 'Ristorante' : f.name;
+  const sub = isRestMenu(f) ? '<small>menu a portate</small>' : (f.brand ? `<small>${f.brand}</small>` : '');
+  return `<button type="button" class="chip fam-${fam}" data-name="${(f.name+' '+(f.brand||'')).replace(/"/g,'')}" onclick="chooseFood(${f.id})">${label}${sub}</button>`;
+}
+function renderGrouped(list, slot) {
+  if (!list.length) return '<span class="muted">Nessun piatto in questa sezione.</span>';
+  const buckets = {};
+  list.forEach(f => {
+    const fam = f.family || 'altro';
+    (buckets[fam] = buckets[fam] || []).push(f);
+  });
+  const order = SLOT_GROUP_ORDER[slot] || Object.keys(GROUP_META);
+  let html = '';
+  const seen = new Set();
+  order.forEach(fam => {
+    if (!buckets[fam] || !buckets[fam].length) return;
+    seen.add(fam);
+    const g = GROUP_META[fam] || { label: fam, icon: '' };
+    html += `<div class="chip-group"><h4>${g.icon} ${g.label}</h4><div class="chips">${buckets[fam].map(chipBtn).join('')}</div></div>`;
+  });
+  Object.keys(buckets).forEach(fam => {
+    if (seen.has(fam)) return;
+    const g = GROUP_META[fam] || { label: fam, icon: '' };
+    html += `<div class="chip-group"><h4>${g.icon} ${g.label}</h4><div class="chips">${buckets[fam].map(chipBtn).join('')}</div></div>`;
+  });
+  return html;
+}
+function closeSheets(ev) {
+  if (ev) ev.preventDefault();
   document.getElementById('pickSheet').classList.remove('open');
   document.getElementById('askSheet').classList.remove('open');
+  const rest = document.getElementById('restSheet');
+  if (rest) rest.classList.remove('open');
 }
+document.addEventListener('keydown', function (e) {
+  if (e.key === 'Escape') closeSheets();
+});
+document.getElementById('ciboAddForm')?.addEventListener('change', function (e) {
+  if (e.target && e.target.name === 'pizza_format') pizzaMode();
+  else refreshAskKcal();
+});
+document.getElementById('ciboRestForm')?.addEventListener('change', restMode);
+document.getElementById('ciboRestForm')?.addEventListener('input', restKcal);
 function featuredFor(slot) {
   const all = Object.values(CIBO_FOODS);
-  if (slot === 'pranzo' && !CIBO_WEEKEND) return { hint: 'Pranzo da lavoro, già pronto.', list: all.filter(f => f.context === 'lavoro') };
-  if (slot === 'pranzo' && CIBO_WEEKEND) return { hint: 'Pranzo del weekend (pasta alle verdure e il resto).', list: all.filter(f => f.context === 'weekend_pranzo' || f.context === 'lavoro') };
-  if (slot === 'cena' && !CIBO_WEEKEND) return { hint: 'Cena in casa + contorni.', list: all.filter(f => f.context === 'cena' || f.context === 'contorno') };
-  if (slot === 'cena' && CIBO_WEEKEND) return { hint: 'Weekend: se vuoi sgarrare, è qui sotto.', list: all.filter(f => f.context === 'weekend' || f.context === 'cena' || f.context === 'contorno') };
+  const rest = all.filter(isRestMenu);
+  if (slot === 'pranzo' && !CIBO_WEEKEND) return { hint: 'Pranzo da lavoro, già pronto. Ristorante in fondo.', list: all.filter(f => f.context === 'lavoro' || f.family === 'pane').concat(rest) };
+  if (slot === 'pranzo' && CIBO_WEEKEND) return { hint: 'Pranzo del weekend. Ristorante in fondo.', list: all.filter(f => f.context === 'weekend_pranzo' || f.context === 'lavoro' || f.family === 'pane').concat(rest) };
+  if (slot === 'cena' && !CIBO_WEEKEND) return { hint: 'Cena in casa. Ristorante in fondo, se esci.', list: all.filter(f => f.context === 'cena' || f.context === 'contorno' || f.name === 'Pizza' || f.family === 'pane').concat(rest) };
+  if (slot === 'cena' && CIBO_WEEKEND) return { hint: 'Weekend a casa o sghiro. Ristorante in fondo.', list: all.filter(f => f.context === 'weekend' || f.context === 'cena' || f.context === 'contorno' || f.name === 'Pizza' || f.family === 'pane').concat(rest) };
+  if (slot === 'merenda_am') return { hint: 'Metà mattina: frutta, secca, yogurt, biscotti.', list: all.filter(f => f.typical_slot === 'merenda_am' || f.typical_slot === 'colazione' || f.family === 'frutta' || f.family === 'frutta_secca') };
+  if (slot === 'merenda') return { hint: 'Pomeriggio: frutta, secca, un dolce.', list: all.filter(f => f.typical_slot === 'merenda' || f.family === 'dolci' || f.family === 'frutta' || f.family === 'frutta_secca') };
   return { hint: 'Suggeriti per questo pasto.', list: all.filter(f => f.typical_slot === slot) };
 }
 function openPick(slot, label) {
+  currentSlot = slot;
   document.getElementById('ciboSlot').value = slot;
-  document.getElementById('pickTitle').textContent = 'Scegli · ' + label;
+  document.getElementById('newFoodSlot').value = slot;
+  applySlotTheme(slot);
+  document.getElementById('ciboSearch').value = '';
+  document.getElementById('searchBox').style.display = 'none';
+  document.getElementById('featuredBox').style.display = '';
+  document.getElementById('newFoodForm').style.display = 'none';
   const feat = featuredFor(slot);
-  document.getElementById('pickHint').textContent = feat.hint;
-  document.getElementById('slotChips').innerHTML = feat.list.map(chipBtn).join('') || '<span class="muted">Nessun piatto fisso.</span>';
-  const featuredIds = new Set(feat.list.map(f => f.id));
-  const others = Object.values(CIBO_FOODS).filter(f => !featuredIds.has(f.id) && (f.typical_slot === slot || f.context === 'contorno'));
-  document.getElementById('otherChips').innerHTML = others.map(chipBtn).join('');
-  document.getElementById('otherLabel').style.display = others.length ? '' : 'none';
+  document.getElementById('pickHint').textContent = feat.hint + ' Cerca per mela, yogurt, ecc.';
+  document.getElementById('slotChips').innerHTML = renderGrouped(feat.list, slot);
   document.getElementById('askSheet').classList.remove('open');
+  const rest = document.getElementById('restSheet');
+  if (rest) rest.classList.remove('open');
   document.getElementById('pickSheet').classList.add('open');
+  setTimeout(() => document.getElementById('ciboSearch').focus(), 50);
+}
+function toggleNewFood() {
+  const form = document.getElementById('newFoodForm');
+  form.style.display = form.style.display === 'none' ? 'block' : 'none';
+  if (form.style.display === 'block') {
+    const q = document.getElementById('ciboSearch').value.trim();
+    if (q) form.querySelector('[name=name]').value = q;
+    form.querySelector('[name=name]').focus();
+  }
 }
 function backToPick() {
   document.getElementById('askSheet').classList.remove('open');
@@ -259,44 +571,236 @@ function backToPick() {
 }
 function show(id, on) {
   const box = document.getElementById(id);
+  if (!box) return;
   box.classList.toggle('show', !!on);
   box.querySelectorAll('input').forEach(i => { i.disabled = !on; });
+}
+let currentFood = null;
+const SIZE_MULT = { S: 0.7, M: 1, L: 1.4 };
+const PIZZA_TEGLIA = { margherita: 200, patate: 250, verdure: 190, carne: 270, salumi: 280, pesce: 230 };
+const PIZZA_PIATTO = { margherita: 720, diavola: 850, quattro_stagioni: 900, capricciosa: 940, verdure: 760, tonno: 820 };
+function pizzaFormat() {
+  const el = document.querySelector('#ciboAddForm input[name=pizza_format]:checked:not(:disabled)');
+  return el ? el.value : 'teglia';
+}
+function pizzaTopping() {
+  const el = document.querySelector('#ciboAddForm input[name=condimento]:checked:not(:disabled)');
+  return el ? el.value : 'margherita';
+}
+const SUGO_KCAL = { scarso: -60, normale: 0, abbondante: 80 };
+const CONDIMENTO_KCAL = { pomodoro: 0, verdure: 25, legumi: 70, uova: 90, formaggio: 80, carne: 130, pesce: 100 };
+function formVal(name, fallback) {
+  const el = document.querySelector('#ciboAddForm input[name="' + name + '"]:checked:not(:disabled)');
+  return el ? el.value : fallback;
+}
+function formCheck(name) {
+  const el = document.querySelector('#ciboAddForm input[name="' + name + '"]:not(:disabled)');
+  return !!(el && el.checked);
+}
+function extraKcal(f) {
+  const extras = f.extras || '';
+  let extra = 0;
+  if (extras.includes('sugo')) extra += SUGO_KCAL[formVal('sugo', 'normale')] || 0;
+  if (extras.includes('condimento') && !extras.includes('pizza')) extra += CONDIMENTO_KCAL[formVal('condimento', 'pomodoro')] || 0;
+  if (extras.includes('olio') && formCheck('olio')) extra += 90;
+  if (formCheck('formaggio') && (extras.includes('sugo') || extras.includes('cottura'))) extra += 70;
+  if (extras.includes('cottura') && formVal('cottura', 'griglia') === 'padella') extra += 80;
+  return extra;
+}
+function estimateKcal(f, size, qty) {
+  const extras = f.extras || '';
+  const unit = f.unit || 'porzione';
+  qty = Math.max(1, parseInt(qty || '1', 10));
+  let k = Number(f.kcal_portion_m) || 0;
+  if (extras.includes('coffee')) return k * qty;
+  if (extras.includes('pizza')) {
+    if (pizzaFormat() === 'teglia') return (PIZZA_TEGLIA[pizzaTopping()] || 200) * qty;
+    return PIZZA_PIATTO[pizzaTopping()] || 720;
+  }
+  if (extras.includes('pezzi') || unit === 'pezzo' || f.family === 'frutta' || f.family === 'frutta_secca') return k * qty;
+  k = Math.round(k * (SIZE_MULT[size] || 1)) + extraKcal(f);
+  return Math.max(0, k * qty);
+}
+function pizzaMode() {
+  const fmt = pizzaFormat();
+  const isPizza = currentFood && (currentFood.extras || '').includes('pizza');
+  show('extraPizzaTeglia', isPizza && fmt === 'teglia');
+  show('extraPizzaPiatto', isPizza && fmt === 'piatto');
+  show('extraQty', isPizza && fmt === 'teglia');
+  const group = document.getElementById(fmt === 'teglia' ? 'extraPizzaTeglia' : 'extraPizzaPiatto');
+  const checked = group && group.querySelector('input[name=condimento]:checked');
+  if (group && !checked) {
+    const first = group.querySelector('input[name=condimento]');
+    if (first) first.checked = true;
+  }
+  if (isPizza) {
+    document.getElementById('qtyLabel').textContent = 'Quanti pezzi di teglia?';
+    if (fmt !== 'teglia') document.getElementById('ciboQty').value = 1;
+  }
+  refreshAskKcal();
+}
+function paneFood() {
+  return Object.values(CIBO_FOODS).find(x => x.name === 'Pane');
+}
+function refreshAskKcal() {
+  if (!currentFood) return;
+  const sizeEl = document.querySelector('#ciboAddForm input[name=size]:checked:not(:disabled)');
+  const size = sizeEl ? sizeEl.value : 'M';
+  const qty = document.getElementById('ciboQty').value;
+  let k = estimateKcal(currentFood, size, qty);
+  const paneEl = document.getElementById('ciboPaneQty');
+  if (paneEl && !paneEl.disabled) {
+    const n = Math.max(0, parseInt(paneEl.value || '0', 10));
+    const pf = paneFood();
+    k += n * Number(pf ? pf.kcal_portion_m : 80);
+  }
+  document.getElementById('askKcalPreview').textContent = k + ' kcal';
+  const base = Number(currentFood.kcal_portion_m) || 0;
+  const sEl = document.getElementById('kcalS');
+  const mEl = document.getElementById('kcalM');
+  const lEl = document.getElementById('kcalL');
+  if (sEl) sEl.textContent = '· ' + Math.round(base * 0.7);
+  if (mEl) mEl.textContent = '· ' + base;
+  if (lEl) lEl.textContent = '· ' + Math.round(base * 1.4);
+}
+function foodByName(name) {
+  return Object.values(CIBO_FOODS).find(x => x.name === name);
+}
+function restVal(name, fallback) {
+  const el = document.querySelector('#ciboRestForm input[name="' + name + '"]:checked');
+  if (el) return el.value;
+  const inp = document.querySelector('#ciboRestForm input[name="' + name + '"]');
+  return inp ? inp.value : fallback;
+}
+function restCourseKcal(name, size) {
+  const f = foodByName(name);
+  const base = Number(f && f.kcal_portion_m) || 0;
+  return Math.round(base * (SIZE_MULT[size] || 1));
+}
+function restPrimoKcal(i) {
+  const tipo = restVal('primo' + i + '_tipo', 'pasta');
+  const baseName = tipo === 'risotto' ? 'Riso' : 'Pasta';
+  const f = foodByName(baseName);
+  const base = Math.round((Number(f && f.kcal_portion_m) || 380) * 1.4);
+  const cond = CONDIMENTO_KCAL[restVal('primo' + i + '_condimento', 'pomodoro')] || 0;
+  const sugo = SUGO_KCAL[restVal('primo' + i + '_sugo', 'normale')] || 0;
+  return base + cond + sugo;
+}
+function restKcal() {
+  let k = 0;
+  const anti = restVal('antipasto', 'none');
+  if (anti === 'misto') k += restCourseKcal('Antipasto affettati', 'S') + restCourseKcal('Antipasto pesce', 'S');
+  else if (anti === 'affettati') k += restCourseKcal('Antipasto affettati', 'M');
+  else if (anti === 'pesce') k += restCourseKcal('Antipasto pesce', 'M');
+  else if (anti === 'formaggi') k += restCourseKcal('Antipasto formaggi', 'M');
+  else if (anti === 'verdure') k += restCourseKcal('Antipasto verdure', 'M');
+  const n = parseInt(restVal('primi', '0'), 10) || 0;
+  if (n >= 1) k += restPrimoKcal(1);
+  if (n >= 2) k += restPrimoKcal(2);
+  const sec = restVal('secondo', 'none');
+  if (sec === 'carne') k += restCourseKcal('Carne', 'L') + 80;
+  else if (sec === 'pesce') k += restCourseKcal('Pesce', 'L');
+  else if (sec === 'affettati') k += restCourseKcal('Affettati', 'L');
+  const con = restVal('contorno', 'none');
+  if (con === 'verdure') k += restCourseKcal('Verdure cotte', 'M');
+  else if (con === 'patate') k += restCourseKcal('Patate', 'M');
+  if (restVal('dolce', '0') === '1') k += restCourseKcal('Dolce ristorante', 'M');
+  k += (parseInt(document.getElementById('restVino').value || '0', 10) || 0) * (Number((foodByName('Vino') || {}).kcal_portion_m) || 125);
+  k += (parseInt(document.getElementById('restPane').value || '0', 10) || 0) * (Number((foodByName('Pane') || {}).kcal_portion_m) || 80);
+  const el = document.getElementById('restKcalPreview');
+  if (el) el.textContent = k + ' kcal stimate';
+}
+function restMode() {
+  const n = parseInt(restVal('primi', '0'), 10) || 0;
+  const p1 = document.getElementById('restPrimo1');
+  const p2 = document.getElementById('restPrimo2');
+  if (p1) p1.style.display = n >= 1 ? '' : 'none';
+  if (p2) p2.style.display = n >= 2 ? '' : 'none';
+  restKcal();
+}
+function openRestaurant() {
+  document.getElementById('pickSheet').classList.remove('open');
+  document.getElementById('askSheet').classList.remove('open');
+  document.getElementById('restSlot').value = currentSlot || 'cena';
+  document.getElementById('restCard').className = 'sheet-card theme-' + (currentSlot || 'cena');
+  document.getElementById('restKicker').textContent = currentSlot === 'pranzo' ? 'Pranzo fuori' : 'Cena fuori';
+  document.getElementById('restSheet').classList.add('open');
+  restMode();
+}
+function backToPickRest() {
+  document.getElementById('restSheet').classList.remove('open');
+  document.getElementById('pickSheet').classList.add('open');
+}
+function chgRest(which, d, min, max) {
+  const el = document.getElementById(which === 'vino' ? 'restVino' : 'restPane');
+  el.value = Math.max(min, Math.min(max, parseInt(el.value || '0', 10) + d));
+  restKcal();
 }
 function chooseFood(id) {
   const f = CIBO_FOODS[String(id)];
   if (!f) return;
+  if (isRestMenu(f)) {
+    openRestaurant();
+    return;
+  }
+  currentFood = f;
   document.getElementById('ciboFoodId').value = id;
   const extras = f.extras || '';
   const unit = f.unit || 'porzione';
   document.getElementById('askTitle').textContent = f.name;
-  document.getElementById('askSub').textContent = (f.brand ? f.brand + ' · ' : '') + f.kcal_portion_m + ' kcal / ' + unit;
   const isCoffee = extras.includes('coffee');
-  const isPezzi = extras.includes('pezzi') || unit === 'pezzo';
+  const isPizza = extras.includes('pizza');
+  const isPane = f.name === 'Pane';
+  const isPezzi = extras.includes('pezzi') || unit === 'pezzo' || f.family === 'frutta' || f.family === 'frutta_secca';
   const isFetta = extras.includes('fetta') || unit === 'fetta';
+  const isTazza = unit === 'tazza';
   show('extraCoffee', isCoffee);
+  show('extraPizza', isPizza);
+  show('extraPizzaTeglia', false);
+  show('extraPizzaPiatto', false);
   show('extraQty', isPezzi || isFetta);
-  show('extraSize', !isCoffee && !isPezzi);
-  show('extraCondimento', extras.includes('condimento'));
+  show('extraPane', extras.includes('con_pane') && !isPane);
+  show('extraSize', !isCoffee && !isPezzi && !isTazza && !isPizza && !isPane);
+  show('extraCondimento', extras.includes('condimento') && !isPizza);
   show('extraSugo', extras.includes('sugo'));
   show('extraOlio', extras.includes('olio'));
   show('extraCottura', extras.includes('cottura'));
   show('extraFormaggio', extras.includes('sugo') || extras.includes('cottura'));
-  document.getElementById('qtyLabel').textContent = isFetta ? 'Quante fette?' : 'Quanti pezzi?';
-  document.getElementById('sizeLabel').textContent = isFetta ? 'Fetta' : 'Porzione';
+  document.getElementById('qtyLabel').textContent = isPane ? 'Quante fette di pane?' : (isFetta ? 'Quante fette?' : ((f.family === 'frutta' || f.family === 'frutta_secca') ? 'Quanti pezzi?' : 'Quanti?'));
+  document.getElementById('sizeLabel').textContent = isFetta ? 'Fetta' : 'Quanto n’è? Piccolo cambia le kcal.';
   document.getElementById('ciboQty').value = 1;
+  document.getElementById('ciboPaneQty').value = 0;
+  document.getElementById('askSub').textContent = isPizza ? 'Teglia a pezzi, o un piatto intero.' : (isPane ? '80 kcal a fetta.' : (extras.includes('con_pane') ? 'Aggiungi le fette di pane, se te le sei portate.' : (f.brand ? f.brand : (isPezzi ? 'A pezzo' : 'Porzione variabile'))));
+  if (isPizza) pizzaMode();
+  else refreshAskKcal();
   document.getElementById('pickSheet').classList.remove('open');
   document.getElementById('askSheet').classList.add('open');
 }
 function chgQty(d) {
   const el = document.getElementById('ciboQty');
   el.value = Math.max(1, Math.min(20, parseInt(el.value || '1', 10) + d));
+  refreshAskKcal();
+}
+function chgPane(d) {
+  const el = document.getElementById('ciboPaneQty');
+  el.value = Math.max(0, Math.min(12, parseInt(el.value || '0', 10) + d));
+  refreshAskKcal();
 }
 function filterChips() {
-  const q = (document.getElementById('ciboSearch').value || '').toLowerCase();
-  document.querySelectorAll('#pickSheet .chip').forEach(ch => {
-    const t = (ch.dataset.name || ch.textContent || '').toLowerCase();
-    ch.style.display = t.includes(q) ? '' : 'none';
-  });
+  const q = (document.getElementById('ciboSearch').value || '').trim().toLowerCase();
+  if (!q) {
+    document.getElementById('searchBox').style.display = 'none';
+    document.getElementById('featuredBox').style.display = '';
+    return;
+  }
+  const hits = Object.values(CIBO_FOODS).filter(f =>
+    (f.name + ' ' + (f.brand || '') + ' ' + (f.family || '')).toLowerCase().includes(q)
+  );
+  document.getElementById('searchHits').innerHTML = hits.length
+    ? renderGrouped(hits, currentSlot)
+    : '<span class="muted">Nessun risultato. Usa «nuovo cibo» sotto.</span>';
+  document.getElementById('searchBox').style.display = '';
+  document.getElementById('featuredBox').style.display = 'none';
 }
 </script>
 {% endblock %}
