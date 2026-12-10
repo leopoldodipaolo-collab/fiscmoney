@@ -737,7 +737,6 @@ function openPick(slot, label) {
   const rest = document.getElementById('restSheet');
   if (rest) rest.classList.remove('open');
   document.getElementById('pickSheet').classList.add('open');
-  setTimeout(() => document.getElementById('ciboSearch').focus(), 50);
 }
 function toggleNewFood() {
   const form = document.getElementById('newFoodForm');
