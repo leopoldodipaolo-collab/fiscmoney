@@ -88,6 +88,7 @@ from services.cibo_engine import (
     delete_drink as cibo_delete_drink,
     delete_item as cibo_delete_item,
     copy_yesterday as cibo_copy_yesterday_items,
+    upsert_activity as cibo_upsert_activity,
     day_log as cibo_day_log,
     period_summary as cibo_period_summary,
     _parse_day as cibo_parse_day,
@@ -6131,6 +6132,21 @@ def api_search_omnibar():
 
 
 # --- Cibo (diario alimentare, DB separato) ---
+def _cibo_shift_period(view: str, pivot, direction: int) -> str:
+    from datetime import date as _date
+
+    if view == "week":
+        return (pivot + timedelta(days=7 * direction)).isoformat()
+    if view == "year":
+        return _date(pivot.year + direction, 1, 1).isoformat()
+    first = pivot.replace(day=1)
+    if direction < 0:
+        return (first - timedelta(days=1)).replace(day=1).isoformat()
+    if first.month == 12:
+        return _date(first.year + 1, 1, 1).isoformat()
+    return _date(first.year, first.month + 1, 1).isoformat()
+
+
 @app.route("/cibo")
 @login_required
 def cibo_home():
@@ -6155,9 +6171,31 @@ def cibo_home():
         next_day=(pivot + timedelta(days=1)).isoformat(),
         is_today=pivot.isoformat() == datetime.now().strftime("%Y-%m-%d"),
         is_weekend=pivot.weekday() >= 5,
+        prev_period=_cibo_shift_period(view, pivot, -1),
+        next_period=_cibo_shift_period(view, pivot, 1),
         log=log,
         period=period,
     )
+
+
+@app.route("/cibo/garmin", methods=["POST"], endpoint="cibo_garmin")
+@login_required
+def cibo_garmin():
+    user_id = session.get("user_id")
+    day = request.form.get("date") or datetime.now().strftime("%Y-%m-%d")
+    res = cibo_upsert_activity(
+        user_id,
+        day,
+        total_kcal=request.form.get("garmin_kcal"),
+    )
+    if not res.get("ok"):
+        flash(res.get("error") or "Garmin non salvato.", "error")
+    else:
+        burned = res.get("burn_kcal")
+        if burned is None:
+            burned = int(res.get("active_kcal") or 0) + int(res.get("resting_kcal") or 0)
+        flash(f"Garmin · {burned} kcal bruciate oggi.", "success")
+    return redirect(url_for("cibo_home", date=day, view="oggi"))
 
 
 @app.route("/cibo/ristorante", methods=["POST"], endpoint="cibo_ristorante")

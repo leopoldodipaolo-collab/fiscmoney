@@ -1,14 +1,15 @@
 {% extends "cibo/layout.html" %}
-{% block title %}Cibo · Oggi{% endblock %}
+{% block title %}Food Lab · Oggi{% endblock %}
 
 {% block content %}
 {% if view == 'oggi' %}
-{% set ring_pct = [100, (log.total_kcal / 20)|int]|min %}
+{% set budget = log.budget_kcal or 2000 %}
+{% set ring_pct = [100, ((log.total_kcal / budget) * 100)|int]|min %}
 <section class="cibo-stage">
   <div class="cibo-stage-glow" aria-hidden="true"></div>
   <div class="cibo-stage-top">
     <div>
-      <div class="cibo-kicker">{% if is_today %}Adesso{% else %}Diario{% endif %} · {{ weekday_it }}</div>
+      <div class="cibo-kicker">{% if is_today %}Food Lab{% else %}Lab{% endif %} · {{ weekday_it }}</div>
       <h1>{% if is_today %}Oggi{% else %}Quel giorno{% endif %}</h1>
     </div>
     <div class="cibo-datebar">
@@ -25,16 +26,48 @@
     <div class="cibo-ring-wrap">
       <svg class="cibo-ring" viewBox="0 0 120 120" aria-hidden="true">
         <circle class="cibo-ring-track" cx="60" cy="60" r="52"></circle>
+        <circle class="cibo-ring-track inner" cx="60" cy="60" r="40"></circle>
         <circle class="cibo-ring-value" cx="60" cy="60" r="52"
           style="stroke-dashoffset: {{ (326.7 * (1 - (ring_pct / 100)))|round(1) }}"></circle>
+        {% if log.has_garmin %}
+        <circle class="cibo-ring-active" cx="60" cy="60" r="40"
+          style="stroke-dashoffset: 0"></circle>
+        {% endif %}
       </svg>
       <div class="cibo-ring-label">
         <b>{{ log.total_kcal }}</b>
-        <span>kcal stimate</span>
+        <span>{% if log.has_garmin %}su {{ log.burn_kcal }}{% else %}mangiate{% endif %}</span>
       </div>
     </div>
     <div class="cibo-stage-meta">
-      <p class="cibo-stage-copy">Due tap: alimento, poi solo le domande giuste. Anello su ~2.000 kcal, solo come riferimento visivo.</p>
+      {% if log.has_garmin %}
+        {% if log.balance > 40 %}
+        <div class="cibo-balance ok">
+          <em>Margine</em>
+          <b>+{{ log.balance }}</b>
+          <span>Il Garmin ha speso più del piatto.</span>
+        </div>
+        {% elif log.balance < -40 %}
+        <div class="cibo-balance hot">
+          <em>Oltre</em>
+          <b>+{{ log.balance * -1 }}</b>
+          <span>Il piatto ha superato quanto l’orologio ha bruciato oggi.</span>
+        </div>
+        {% else %}
+        <div class="cibo-balance even">
+          <em>In equilibrio</em>
+          <b>±{{ log.balance|abs }}</b>
+          <span>Piatto e Garmin si tengono vicini. Giornata in pari.</span>
+        </div>
+        {% endif %}
+      {% else %}
+        <p class="cibo-stage-copy">Anello sul mangiare. Un numero dal Garmin (totale Calories) e il saldo diventa vero.</p>
+      {% endif %}
+      <div class="cibo-lab-kpis">
+        <div><b>{{ log.total_kcal }}</b><span>Mangiate</span></div>
+        <div><b>{% if log.has_garmin %}{{ log.burn_kcal }}{% else %}—{% endif %}</b><span>Bruciate</span></div>
+        <div><b>{% if log.has_garmin %}{% if log.balance >= 0 %}+{{ log.balance }}{% else %}{{ log.balance }}{% endif %}{% else %}—{% endif %}</b><span>Margine</span></div>
+      </div>
       <div class="cibo-slots-mini">
         {% for meal in log.meals %}
         <button type="button" class="cibo-mini theme-{{ meal.key }} {% if meal.dishes %}on{% endif %}" onclick="openPick('{{ meal.key }}', '{{ meal.label }}')">
@@ -50,6 +83,20 @@
       </form>
     </div>
   </div>
+
+  <form class="cibo-garmin" method="post" action="/cibo/garmin">
+    <input type="hidden" name="date" value="{{ day }}">
+    <div class="cibo-garmin-head">
+      <strong>Garmin</strong>
+      <span>Il totale Calories del giorno, un numero solo</span>
+    </div>
+    <div class="cibo-garmin-grid cibo-garmin-total">
+      <label>Totale kcal
+        <input name="garmin_kcal" type="number" min="0" max="12000" inputmode="numeric" value="{{ log.burn_kcal or '' }}" placeholder="es. 2300">
+      </label>
+      <button type="submit">Salva</button>
+    </div>
+  </form>
 </section>
 
 {% for meal in log.meals %}
@@ -114,37 +161,173 @@
 </section>
 
 {% else %}
-<div class="cibo-hero">
-  <h1>{{ period.label }}</h1>
-  <p>Mix del periodo, senza ossessione sui grammi.</p>
-</div>
-<div class="cibo-kpis">
-  <div class="cibo-kpi"><b>{{ period.total_kcal }}</b><span>kcal</span></div>
-  <div class="cibo-kpi"><b>{{ period.avg_kcal }}</b><span>media</span></div>
-  <div class="cibo-kpi"><b>{{ period.logged_days }}</b><span>giorni</span></div>
-</div>
+<section class="cibo-stage cibo-period-hero">
+  <div class="cibo-stage-glow" aria-hidden="true"></div>
+  <div class="cibo-stage-top">
+    <div>
+      <div class="cibo-kicker">Food Lab · {{ 'Settimana' if view == 'week' else ('Anno' if view == 'year' else 'Mese') }}</div>
+      <h1>{{ period.label }}</h1>
+    </div>
+    <div class="cibo-datebar">
+      <a class="cibo-date-nav" href="{{ url_for('cibo_home', view=view, date=prev_period) }}" aria-label="Periodo precedente">‹</a>
+      <span class="cibo-date-it cibo-date-static">{{ period.start[8:10] }}/{{ period.start[5:7] }} – {{ period.end[8:10] }}/{{ period.end[5:7] }}</span>
+      <a class="cibo-date-nav" href="{{ url_for('cibo_home', view=view, date=next_period) }}" aria-label="Periodo successivo">›</a>
+    </div>
+  </div>
+  <div class="cibo-lab-kpis">
+    <div><b>{{ period.total_kcal }}</b><span>Mangiate</span></div>
+    <div><b>{{ period.avg_kcal }}</b><span>Media / giorno</span></div>
+    <div><b>{{ period.logged_days }}</b><span>Giorni loggati</span></div>
+    <div><b>{% if period.burn_kcal %}{{ period.burn_kcal }}{% else %}—{% endif %}</b><span>Garmin</span></div>
+  </div>
+  {% if period.balance is not none %}
+    {% if period.balance > 40 %}
+    <div class="cibo-balance ok" style="margin-top:12px;">
+      <em>Margine</em>
+      <b>+{{ period.balance }}</b>
+      <span>Nel periodo il Garmin ha speso più del piatto.</span>
+    </div>
+    {% elif period.balance < -40 %}
+    <div class="cibo-balance hot" style="margin-top:12px;">
+      <em>Oltre</em>
+      <b>+{{ period.balance * -1 }}</b>
+      <span>Nel periodo il piatto supera il Garmin.</span>
+    </div>
+    {% else %}
+    <div class="cibo-balance even" style="margin-top:12px;">
+      <em>In equilibrio</em>
+      <b>±{{ period.balance|abs }}</b>
+      <span>Piatto e Garmin si tengono vicini.</span>
+    </div>
+    {% endif %}
+  {% endif %}
+</section>
+
 {% for tip in period.suggestions %}
   <div class="tip">{{ tip }}</div>
 {% endfor %}
-{% if period.plates %}
-  <h2 style="font-size:1rem;margin:18px 0 8px;">Nel piatto</h2>
-  <p class="muted" style="margin-top:0;">Quante volte carne, affettati, pesce, uova, verdure — anche condimento e portate al ristorante.</p>
-  <div class="cibo-kpis" style="grid-template-columns: repeat(auto-fit, minmax(90px, 1fr));">
-    {% for p in period.plates %}
-    <div class="cibo-kpi"><b>{{ p.count }}</b><span>{{ p.label }}</span></div>
+
+{% set garmin_tot = period.burn_kcal or 0 %}
+{% set vsmax = period.total_kcal if period.total_kcal > garmin_tot else garmin_tot %}
+{% if vsmax < 1 %}{% set vsmax = 1 %}{% endif %}
+<div class="cibo-period-grid">
+  <section class="cibo-card cibo-card-wide">
+    <h3>Garmin e piatto</h3>
+    <p class="muted">Stesso periodo, due misure: quello che hai loggato e quello che l’orologio ha contato.</p>
+    <div class="cibo-vs">
+      <div class="cibo-vs-col eat">
+        <div class="cibo-vs-bar"><i style="height:{{ ((period.total_kcal / vsmax) * 100)|int }}%"></i></div>
+        <span>Piatto</span>
+        <b>{{ period.total_kcal }}</b>
+      </div>
+      <div class="cibo-vs-mid">vs</div>
+      <div class="cibo-vs-col burn">
+        <div class="cibo-vs-bar"><i style="height:{{ ((garmin_tot / vsmax) * 100)|int }}%"></i></div>
+        <span>Garmin</span>
+        <b>{% if garmin_tot %}{{ garmin_tot }}{% else %}—{% endif %}</b>
+      </div>
+    </div>
+    {% if not garmin_tot %}
+    <p class="muted" style="margin-top:12px;">Nessun totale Garmin in questi giorni. Lo salvi in Oggi, un numero solo.</p>
+    {% elif period.garmin_days %}
+    <p class="muted" style="margin-top:12px;">Garmin su {{ period.garmin_days }} {{ 'giorno' if period.garmin_days == 1 else 'giorni' }} del periodo.</p>
+    {% endif %}
+  </section>
+  <section class="cibo-card">
+    <h3>Andamento</h3>
+    <p class="muted">Tocco un giorno per aprire Oggi. Oro = piatto, verde = Garmin.</p>
+    <div class="cibo-chart {% if view == 'month' %}month{% endif %}">
+      {% for d in period.calendar %}
+      <a class="cibo-col" href="{{ url_for('cibo_home', date=d.date, view='oggi') }}" title="{{ d.date_it }} · {{ d.kcal }} kcal">
+        <span class="cibo-col-bars">
+          {% if d.burn %}<i class="burn" style="height:{{ [100, d.burn_pct]|min }}%"></i>{% endif %}
+          <i class="eat" style="height:{{ [100, d.pct]|min }}%"></i>
+        </span>
+        <em>{{ d.dow }}</em>
+        {% if view != 'week' %}<small>{{ d.date[8:10] }}</small>{% endif %}
+      </a>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section class="cibo-card">
+    <h3>Famiglie</h3>
+    <p class="muted">Come si spartiscono le kcal.</p>
+    {% for fam in period.families %}
+    <div class="cibo-mix-row">
+      <span>{{ fam.label }}</span>
+      <strong>{{ fam.pct }}%</strong>
+    </div>
+    <div class="bar"><i style="width:{{ fam.pct }}%"></i></div>
+    {% else %}
+    <p class="muted">Niente ancora in questo periodo.</p>
     {% endfor %}
-  </div>
-{% endif %}
-{% for fam in period.families %}
-  <div class="muted">{{ fam.label }} · {{ fam.kcal }} kcal ({{ fam.pct }}%)</div>
-  <div class="bar"><i style="width:{{ fam.pct }}%"></i></div>
-{% endfor %}
-{% for d in period.days %}
-  <a class="cibo-row" href="{{ url_for('cibo_home', date=d.date, view='oggi') }}" style="text-decoration:none;color:inherit;">
-    <div class="nm">{{ d.date_it or d.date }}</div>
-    <div class="meta">{{ d.kcal }} kcal</div>
-  </a>
-{% endfor %}
+  </section>
+
+  <section class="cibo-card">
+    <h3>Nel piatto</h3>
+    <p class="muted">Quante volte carne, affettati, pesce, uova, verdure.</p>
+    {% if period.plates %}
+    <div class="cibo-plate-grid">
+      {% for p in period.plates %}
+      <div class="cibo-plate">
+        <b>{{ p.count }}</b>
+        <span>{{ p.label }}</span>
+        <div class="bar"><i style="width:{{ p.pct }}%"></i></div>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="muted">Nessun mix da leggere.</p>
+    {% endif %}
+  </section>
+
+  <section class="cibo-card">
+    <h3>Pasti</h3>
+    <p class="muted">Dove si concentrano le kcal.</p>
+    {% for s in period.slots %}
+    <div class="cibo-mix-row">
+      <span>{{ s.icon }} {{ s.label }}</span>
+      <strong>{{ s.kcal }}</strong>
+    </div>
+    <div class="bar"><i style="width:{{ s.pct }}%"></i></div>
+    {% endfor %}
+  </section>
+
+  <section class="cibo-card cibo-water-card">
+    <h3>Acqua</h3>
+    <p class="muted">Obiettivo visivo 2 L al giorno, {{ period.span_days }} giorni nel periodo.</p>
+    <div class="cibo-water-hero">
+      <b>{{ '%.1f'|format(period.water_ml / 1000) }}</b>
+      <span>litri · target {{ '%.0f'|format(period.water_target / 1000) }} L</span>
+    </div>
+    <div class="bar cibo-water-bar"><i style="width:{{ [100, ((period.water_ml / period.water_target) * 100)|int if period.water_target else 0]|min }}%"></i></div>
+    <div class="cibo-lab-kpis" style="margin-top:12px;">
+      <div><b>{{ period.water_days }}</b><span>Giorni con acqua</span></div>
+      <div><b>{{ period.water_hit }}</b><span>Giorni a 2 L</span></div>
+      <div><b>{{ (period.water_ml / period.span_days)|int }}</b><span>ml / giorno</span></div>
+    </div>
+    <div class="cibo-chart {% if view == 'month' %}month{% endif %} cibo-water-chart">
+      {% for d in period.calendar %}
+      <a class="cibo-col" href="{{ url_for('cibo_home', date=d.date, view='oggi') }}" title="{{ d.date_it }} · {{ d.water_ml }} ml">
+        <span class="cibo-col-bars">
+          <i class="water" style="height:{{ d.water_pct }}%"></i>
+        </span>
+        <em>{{ d.dow }}</em>
+        {% if view != 'week' %}<small>{{ d.date[8:10] }}</small>{% endif %}
+      </a>
+      {% endfor %}
+    </div>
+    {% for k in period.water_kinds %}
+    <div class="cibo-mix-row">
+      <span>{{ k.label }}</span>
+      <strong>{{ k.ml }} ml</strong>
+    </div>
+    {% else %}
+    <p class="muted">Nessun bicchiere in questo periodo. Si registra da Oggi.</p>
+    {% endfor %}
+  </section>
+</div>
 {% endif %}
 
 {# Step 1: solo scelta alimento #}

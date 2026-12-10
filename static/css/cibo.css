@@ -28,9 +28,10 @@ html::-webkit-scrollbar, body::-webkit-scrollbar { display: none; }
 }
 .cibo-brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--cibo-text); }
 .cibo-mark {
-  width: 36px; height: 36px; border-radius: 12px;
+  width: 38px; height: 38px; border-radius: 12px;
   background: linear-gradient(160deg, #e8c39e, #c08552);
   color: #2a1810; display: grid; place-items: center; font-weight: 900;
+  font-size: 0.72rem; letter-spacing: -0.04em;
 }
 .cibo-brand strong { display: block; font-size: 1.05rem; letter-spacing: -0.03em; }
 .cibo-brand small { color: var(--cibo-muted); font-size: 0.7rem; font-weight: 600; }
@@ -90,10 +91,15 @@ html::-webkit-scrollbar, body::-webkit-scrollbar { display: none; }
 .cibo-ring-wrap { position: relative; width: 150px; height: 150px; }
 .cibo-ring { width: 150px; height: 150px; transform: rotate(-90deg); }
 .cibo-ring-track { fill: none; stroke: rgba(244, 228, 208, 0.12); stroke-width: 9; }
+.cibo-ring-track.inner { stroke-width: 7; }
 .cibo-ring-value {
-  fill: none; stroke: url(#none); stroke-width: 9; stroke-linecap: round;
+  fill: none; stroke-width: 9; stroke-linecap: round;
   stroke: #e8c39e; stroke-dasharray: 326.7; filter: drop-shadow(0 0 8px rgba(232, 195, 158, 0.55));
   transition: stroke-dashoffset 0.6s ease;
+}
+.cibo-ring-active {
+  fill: none; stroke: #8fbc8f; stroke-width: 7; stroke-linecap: round;
+  stroke-dasharray: 251.3; filter: drop-shadow(0 0 6px rgba(143, 188, 143, 0.55));
 }
 .cibo-ring-label {
   position: absolute; inset: 0; display: flex; flex-direction: column;
@@ -115,6 +121,68 @@ html::-webkit-scrollbar, body::-webkit-scrollbar { display: none; }
 .cibo-copy {
   margin-top: 10px; width: 100%; padding: 9px 12px; border-radius: 12px; cursor: pointer;
   border: 1px solid rgba(232, 195, 158, 0.3); background: transparent; color: #e8c39e; font-weight: 800; font-size: 0.78rem;
+}
+.cibo-balance {
+  margin: 0 0 12px; padding: 11px 13px; border-radius: 16px;
+  display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto auto;
+  column-gap: 10px; align-items: baseline;
+}
+.cibo-balance em {
+  grid-column: 1; font-style: normal; font-size: 0.65rem; font-weight: 800;
+  letter-spacing: 0.16em; text-transform: uppercase;
+}
+.cibo-balance b {
+  grid-column: 2; grid-row: 1 / span 2; font-size: 1.55rem; letter-spacing: -0.05em; line-height: 1;
+  align-self: center;
+}
+.cibo-balance span {
+  grid-column: 1; font-size: 0.78rem; font-weight: 600; line-height: 1.35; opacity: 0.92;
+}
+.cibo-balance.ok { background: linear-gradient(135deg, rgba(143, 188, 143, 0.22), rgba(16, 11, 8, 0.35)); color: #e8f4e6; border: 1px solid rgba(143, 188, 143, 0.4); }
+.cibo-balance.ok em { color: #8fbc8f; }
+.cibo-balance.hot { background: linear-gradient(135deg, rgba(224, 122, 95, 0.2), rgba(16, 11, 8, 0.35)); color: #f8e4dc; border: 1px solid rgba(224, 122, 95, 0.4); }
+.cibo-balance.hot em { color: #e07a5f; }
+.cibo-balance.even { background: rgba(232, 195, 158, 0.12); color: #f6efe6; border: 1px solid rgba(232, 195, 158, 0.28); }
+.cibo-balance.even em { color: #e8c39e; }
+.cibo-lab-kpis {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0 0 12px;
+}
+.cibo-period-hero .cibo-lab-kpis { grid-template-columns: repeat(4, 1fr); margin-top: 16px; position: relative; z-index: 1; }
+.cibo-lab-kpis div {
+  padding: 8px 9px; border-radius: 12px; background: rgba(16, 11, 8, 0.4);
+  border: 1px solid rgba(244, 228, 208, 0.1);
+}
+.cibo-lab-kpis b { display: block; font-size: 1.05rem; letter-spacing: -0.03em; }
+.cibo-lab-kpis span { font-size: 0.62rem; color: var(--cibo-muted); text-transform: uppercase; letter-spacing: 0.07em; font-weight: 800; }
+.cibo-garmin {
+  position: relative; z-index: 1;
+  margin-top: 16px; padding: 12px;
+  border-radius: 16px; border: 1px solid rgba(143, 188, 143, 0.28);
+  background: rgba(16, 11, 8, 0.38);
+}
+.cibo-garmin-head { display: flex; flex-direction: column; gap: 2px; margin-bottom: 10px; }
+.cibo-garmin-head strong { font-size: 0.78rem; letter-spacing: 0.12em; text-transform: uppercase; color: #8fbc8f; }
+.cibo-garmin-head span { color: var(--cibo-muted); font-size: 0.75rem; }
+.cibo-garmin-grid {
+  display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; align-items: end;
+}
+.cibo-garmin-total { grid-template-columns: 1fr auto; }
+.cibo-garmin-grid label {
+  display: flex; flex-direction: column; gap: 4px;
+  font-size: 0.68rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: #d7c4b2;
+}
+.cibo-garmin-grid input {
+  width: 100%; padding: 9px 10px; border-radius: 11px;
+  border: 1px solid rgba(232, 195, 158, 0.28); background: #16110e; color: var(--cibo-text);
+  font-weight: 800; font-size: 1rem;
+}
+.cibo-garmin-grid button {
+  height: 42px; padding: 0 14px; border: 0; border-radius: 11px; cursor: pointer;
+  background: #8fbc8f; color: #1a120c; font-weight: 800;
+}
+@media (max-width: 620px) {
+  .cibo-garmin-grid:not(.cibo-garmin-total) { grid-template-columns: 1fr 1fr; }
+  .cibo-garmin-grid:not(.cibo-garmin-total) button { grid-column: 1 / -1; }
 }
 @media (max-width: 620px) {
   .cibo-stage-grid { grid-template-columns: 1fr; justify-items: center; }
@@ -325,4 +393,98 @@ html::-webkit-scrollbar, body::-webkit-scrollbar { display: none; }
 .cibo-newfood input, .cibo-newfood select {
   width: 100%; margin-top: 8px; padding: 10px 12px; border-radius: 12px;
   border: 1px solid var(--cibo-line); background: #16110e; color: var(--cibo-text);
+}
+span.cibo-date-static {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 9.2rem; height: 34px; padding: 0 10px;
+  font-size: 0.78rem; white-space: nowrap;
+}
+.cibo-period-grid {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 4px;
+}
+.cibo-card {
+  background: var(--cibo-card); border: 1px solid var(--cibo-line);
+  border-radius: 20px; padding: 16px 16px 12px;
+}
+.cibo-card h3 { margin: 0 0 4px; font-size: 1rem; letter-spacing: -0.03em; }
+.cibo-card-wide { grid-column: 1 / -1; }
+.cibo-vs {
+  display: grid; grid-template-columns: 1fr auto 1fr; gap: 18px;
+  align-items: end; max-width: 420px; margin: 8px auto 0;
+}
+.cibo-vs-col { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.cibo-vs-col span {
+  font-size: 0.68rem; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--cibo-muted);
+}
+.cibo-vs-col b { font-size: 1.45rem; letter-spacing: -0.04em; line-height: 1; }
+.cibo-vs-bar {
+  width: 64px; height: 150px; border-radius: 18px;
+  background: rgba(16, 11, 8, 0.45); border: 1px solid var(--cibo-line);
+  position: relative; overflow: hidden;
+}
+.cibo-vs-bar i { position: absolute; left: 0; right: 0; bottom: 0; border-radius: 0 0 16px 16px; }
+.cibo-vs-col.eat .cibo-vs-bar i { background: linear-gradient(180deg, #f0d3b0, #c08552); }
+.cibo-vs-col.burn .cibo-vs-bar i { background: linear-gradient(180deg, #b7d9b5, #5f8f62); }
+.cibo-vs-mid {
+  align-self: center; font-size: 0.72rem; font-weight: 800; letter-spacing: 0.18em;
+  text-transform: uppercase; color: var(--cibo-muted); padding-bottom: 36px;
+}
+.cibo-card .muted { margin: 0 0 12px; }
+.cibo-mix-row {
+  display: flex; justify-content: space-between; align-items: baseline;
+  font-size: 0.82rem; font-weight: 700;
+}
+.cibo-mix-row + .bar { margin-top: 4px; }
+.cibo-plate-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.cibo-plate {
+  padding: 10px; border-radius: 14px; background: rgba(16, 11, 8, 0.35);
+  border: 1px solid var(--cibo-line);
+}
+.cibo-plate b { display: block; font-size: 1.25rem; letter-spacing: -0.04em; }
+.cibo-plate span { font-size: 0.7rem; color: var(--cibo-muted); font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; }
+.cibo-plate .bar { margin: 8px 0 0; }
+.cibo-chart {
+  display: flex; align-items: flex-end; gap: 6px; height: 148px;
+}
+.cibo-col {
+  flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center;
+  text-decoration: none; color: inherit; height: 100%;
+}
+.cibo-col-bars {
+  position: relative; flex: 1; width: 100%; max-width: 28px;
+  background: rgba(16, 11, 8, 0.35); border-radius: 8px 8px 4px 4px;
+  overflow: hidden;
+}
+.cibo-col-bars i {
+  position: absolute; left: 15%; right: 15%; bottom: 0; border-radius: 6px 6px 2px 2px;
+}
+.cibo-col-bars i.eat { background: linear-gradient(180deg, #e8c39e, #c08552); }
+.cibo-col-bars i.burn { left: 0; right: 50%; background: rgba(143, 188, 143, 0.55); }
+.cibo-col-bars i.eat { left: 42%; right: 0; }
+.cibo-col em {
+  margin-top: 6px; font-style: normal; font-size: 0.62rem; font-weight: 800;
+  color: var(--cibo-muted); text-transform: uppercase;
+}
+.cibo-col small { font-size: 0.58rem; color: var(--cibo-muted); }
+.cibo-chart.month { gap: 3px; }
+.cibo-chart.month .cibo-col em { display: none; }
+.cibo-chart.month .cibo-col-bars { max-width: 12px; }
+.cibo-water-card {
+  grid-column: 1 / -1;
+  border-color: rgba(125, 211, 252, 0.28);
+  background: linear-gradient(180deg, rgba(14, 116, 144, 0.16), var(--cibo-card) 48%);
+}
+.cibo-water-hero { display: flex; align-items: baseline; gap: 10px; margin: 4px 0 8px; }
+.cibo-water-hero b { font-size: 2rem; letter-spacing: -0.05em; color: #e0f2fe; }
+.cibo-water-hero span { color: #7dd3fc; font-size: 0.78rem; font-weight: 700; }
+.cibo-water-bar { background: rgba(8, 47, 73, 0.55); }
+.cibo-water-bar > i { background: linear-gradient(90deg, #38bdf8, #7dd3fc); }
+.cibo-water-chart { height: 88px; margin: 14px 0 10px; }
+.cibo-col-bars i.water {
+  left: 12%; right: 12%;
+  background: linear-gradient(180deg, #7dd3fc, #0284c7);
+}
+@media (max-width: 620px) {
+  .cibo-period-grid { grid-template-columns: 1fr; }
+  .cibo-period-hero .cibo-lab-kpis { grid-template-columns: 1fr 1fr; }
 }

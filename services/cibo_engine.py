@@ -300,6 +300,15 @@ def init_cibo_db() -> None:
                 last_used TEXT,
                 PRIMARY KEY (user_id, food_id)
             );
+            CREATE TABLE IF NOT EXISTS activity_days (
+                user_id INTEGER NOT NULL,
+                activity_date TEXT NOT NULL,
+                active_kcal INTEGER NOT NULL DEFAULT 0,
+                resting_kcal INTEGER NOT NULL DEFAULT 0,
+                note TEXT,
+                updated_at TEXT NOT NULL,
+                PRIMARY KEY (user_id, activity_date)
+            );
             """
         )
         _ensure_column(conn, "foods", "brand", "brand TEXT")
@@ -749,6 +758,55 @@ def delete_item(user_id: int, item_id: int) -> bool:
         conn.close()
 
 
+def upsert_activity(
+    user_id: int,
+    activity_date: str,
+    total_kcal: int | None = None,
+    active_kcal: int | None = None,
+    resting_kcal: int | None = None,
+) -> dict:
+    try:
+        if total_kcal is not None and str(total_kcal).strip() != "":
+            burn = max(0, int(total_kcal))
+            active_kcal, resting_kcal = 0, burn
+        else:
+            active_kcal = max(0, int(active_kcal or 0))
+            resting_kcal = max(0, int(resting_kcal or 0))
+            burn = active_kcal + resting_kcal
+    except (TypeError, ValueError):
+        return {"ok": False, "error": "Kcal Garmin non valide"}
+    if burn > 12000:
+        return {"ok": False, "error": "Valore Garmin fuori range"}
+    init_cibo_db()
+    conn = get_cibo_conn()
+    try:
+        conn.execute(
+            """INSERT INTO activity_days (user_id, activity_date, active_kcal, resting_kcal, updated_at)
+               VALUES (?, ?, ?, ?, ?)
+               ON CONFLICT(user_id, activity_date) DO UPDATE SET
+                 active_kcal = excluded.active_kcal,
+                 resting_kcal = excluded.resting_kcal,
+                 updated_at = excluded.updated_at""",
+            (
+                user_id,
+                activity_date,
+                active_kcal,
+                resting_kcal,
+                datetime.now().isoformat(timespec="seconds"),
+            ),
+        )
+        conn.commit()
+        burn = int(active_kcal) + int(resting_kcal)
+        return {
+            "ok": True,
+            "burn_kcal": burn,
+            "active_kcal": int(active_kcal),
+            "resting_kcal": int(resting_kcal),
+        }
+    finally:
+        conn.close()
+
+
 def copy_yesterday(user_id: int, meal_date: str) -> int:
     init_cibo_db()
     d = _parse_day(meal_date)
@@ -841,10 +899,26 @@ def day_log(user_id: int, meal_date: str) -> dict:
             item["label"] = DRINK_KINDS.get(d["kind"], (d["kind"], d["ml"]))[0]
             drinks.append(item)
             drink_ml += d["ml"]
+        act = conn.execute(
+            """SELECT active_kcal, resting_kcal FROM activity_days
+               WHERE user_id = ? AND activity_date = ?""",
+            (user_id, meal_date),
+        ).fetchone()
+        active_kcal = int(act["active_kcal"]) if act else 0
+        resting_kcal = int(act["resting_kcal"]) if act else 0
+        burn_kcal = active_kcal + resting_kcal
+        budget = burn_kcal if burn_kcal > 0 else 2000
+        balance = burn_kcal - total if burn_kcal else None
         return {
             "date": meal_date,
             "meals": [meals[k] for k in SLOT_ORDER],
             "total_kcal": total,
+            "active_kcal": active_kcal,
+            "resting_kcal": resting_kcal,
+            "burn_kcal": burn_kcal,
+            "has_garmin": burn_kcal > 0,
+            "budget_kcal": budget,
+            "balance": balance,
             "foods": foods,
             "frequent": frequent,
             "by_family": dict(by_family),
@@ -902,18 +976,63 @@ def period_summary(user_id: int, view: str, pivot: date) -> dict:
         families: dict[str, int] = defaultdict(int)
         names: dict[str, int] = defaultdict(int)
         plates: dict[str, int] = defaultdict(int)
+        slots: dict[str, int] = defaultdict(int)
         total = 0
         for r in rows:
             days[r["meal_date"]] += r["kcal"]
             families[r["family"]] += r["kcal"]
             names[r["name"]] += 1
+            slots[r["slot"]] += r["kcal"]
             kind = plate_kind(r["name"], r["condimento"] if "condimento" in r.keys() else None)
             if kind:
                 plates[kind] += 1
             total += r["kcal"]
+        burns: dict[str, int] = {}
+        act_rows = conn.execute(
+            """SELECT activity_date, active_kcal, resting_kcal FROM activity_days
+               WHERE user_id = ? AND activity_date BETWEEN ? AND ?""",
+            (user_id, start.isoformat(), end.isoformat()),
+        ).fetchall()
+        for a in act_rows:
+            burns[a["activity_date"]] = int(a["active_kcal"] or 0) + int(a["resting_kcal"] or 0)
+        water_by_day: dict[str, int] = defaultdict(int)
+        water_kinds: dict[str, int] = defaultdict(int)
+        for w in conn.execute(
+            """SELECT drink_date, kind, ml FROM drinks
+               WHERE user_id = ? AND drink_date BETWEEN ? AND ?""",
+            (user_id, start.isoformat(), end.isoformat()),
+        ).fetchall():
+            water_by_day[w["drink_date"]] += int(w["ml"] or 0)
+            water_kinds[w["kind"]] += int(w["ml"] or 0)
         n_days = max(1, (end - start).days + 1)
         logged_days = len(days)
         avg = int(round(total / logged_days)) if logged_days else 0
+        total_burn = sum(burns.values())
+        garmin_days = len([v for v in burns.values() if v > 0])
+        max_bar = max(list(days.values()) + list(burns.values()) + [1])
+        weekdays = "lun mar mer gio ven sab dom".split()
+        calendar = []
+        cursor = start
+        while cursor <= end:
+            iso = cursor.isoformat()
+            eat = days.get(iso, 0)
+            burn = burns.get(iso, 0)
+            water = water_by_day.get(iso, 0)
+            calendar.append(
+                {
+                    "date": iso,
+                    "date_it": format_day_it(iso),
+                    "dow": weekdays[cursor.weekday()],
+                    "kcal": eat,
+                    "burn": burn,
+                    "pct": int(round(100 * eat / max_bar)) if max_bar else 0,
+                    "burn_pct": int(round(100 * burn / max_bar)) if max_bar else 0,
+                    "balance": (burn - eat) if burn else None,
+                    "water_ml": water,
+                    "water_pct": min(100, int(round(100 * water / DRINK_TARGET_ML))),
+                }
+            )
+            cursor += timedelta(days=1)
         fam_rows = [
             {
                 "key": k,
@@ -931,6 +1050,20 @@ def period_summary(user_id: int, view: str, pivot: date) -> dict:
             }
             for k, v in sorted(plates.items(), key=lambda x: -x[1])
         ]
+        max_plate = max([p["count"] for p in plate_rows] + [1])
+        for p in plate_rows:
+            p["pct"] = int(round(100 * p["count"] / max_plate))
+        slot_total = sum(slots.values()) or 1
+        slot_rows = [
+            {
+                "key": k,
+                "label": SLOT_META[k][0],
+                "icon": SLOT_META[k][1],
+                "kcal": slots.get(k, 0),
+                "pct": int(round(100 * slots.get(k, 0) / slot_total)),
+            }
+            for k in SLOT_ORDER
+        ]
         day_rows = [
             {"date": d, "date_it": format_day_it(d), "kcal": days[d]}
             for d in sorted(days.keys())
@@ -947,7 +1080,21 @@ def period_summary(user_id: int, view: str, pivot: date) -> dict:
             "span_days": n_days,
             "families": fam_rows,
             "plates": plate_rows,
+            "slots": slot_rows,
             "days": day_rows,
+            "calendar": calendar,
+            "burn_kcal": total_burn,
+            "garmin_days": garmin_days,
+            "balance": (total_burn - total) if total_burn else None,
+            "water_ml": sum(water_by_day.values()),
+            "water_target": DRINK_TARGET_ML * n_days,
+            "water_days": len([v for v in water_by_day.values() if v > 0]),
+            "water_hit": len([v for v in water_by_day.values() if v >= DRINK_TARGET_ML]),
+            "water_kinds": [
+                {"key": k, "label": lab, "ml": water_kinds.get(k, 0)}
+                for k, (lab, _ml) in DRINK_KINDS.items()
+                if water_kinds.get(k, 0) > 0
+            ],
             "suggestions": suggestions,
         }
     finally:
