@@ -37,6 +37,86 @@ html, body {
 }
 .cibo-hero h1 { margin: 8px 0 4px; font-size: 1.85rem; letter-spacing: -0.04em; }
 .cibo-hero p { margin: 0 0 14px; color: var(--cibo-muted); font-size: 0.9rem; line-height: 1.45; }
+.cibo-stage {
+  position: relative; overflow: hidden;
+  margin: 4px 0 18px; padding: 20px 18px 18px;
+  border-radius: 24px;
+  background:
+    linear-gradient(165deg, rgba(232, 195, 158, 0.16), rgba(42, 33, 28, 0.55) 42%, rgba(22, 17, 14, 0.9)),
+    var(--cibo-card);
+  border: 1px solid rgba(232, 195, 158, 0.22);
+  box-shadow: 0 24px 50px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 236, 210, 0.12);
+}
+.cibo-stage-glow {
+  position: absolute; right: -60px; top: -80px; width: 220px; height: 220px;
+  background: radial-gradient(circle, rgba(212, 163, 115, 0.45), transparent 68%);
+  pointer-events: none;
+}
+.cibo-stage-top {
+  position: relative; z-index: 1;
+  display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap;
+}
+.cibo-kicker {
+  font-size: 0.68rem; letter-spacing: 0.16em; text-transform: uppercase;
+  color: #e8c39e; font-weight: 800;
+}
+.cibo-stage h1 {
+  margin: 4px 0 0; font-size: 2.15rem; letter-spacing: -0.05em; line-height: 1;
+  background: linear-gradient(180deg, #fff8ef, #e8c39e);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.cibo-datebar { display: flex; align-items: center; gap: 6px; }
+.cibo-datebar form { margin: 0; }
+.cibo-date-nav {
+  width: 34px; height: 34px; display: grid; place-items: center;
+  text-decoration: none; color: #f6efe6; font-size: 1.2rem; font-weight: 700;
+  border-radius: 11px; border: 1px solid rgba(244, 228, 208, 0.16);
+  background: rgba(16, 11, 8, 0.45);
+}
+.cibo-date-it {
+  width: 8.4rem; text-align: center; font-weight: 800; letter-spacing: 0.04em;
+  background: rgba(16, 11, 8, 0.55); color: #fff8ef;
+  border: 1px solid rgba(232, 195, 158, 0.35);
+  border-radius: 12px; padding: 8px 10px;
+}
+.cibo-stage-grid {
+  position: relative; z-index: 1;
+  display: grid; grid-template-columns: 150px 1fr; gap: 16px; align-items: center;
+  margin-top: 16px;
+}
+.cibo-ring-wrap { position: relative; width: 150px; height: 150px; }
+.cibo-ring { width: 150px; height: 150px; transform: rotate(-90deg); }
+.cibo-ring-track { fill: none; stroke: rgba(244, 228, 208, 0.12); stroke-width: 9; }
+.cibo-ring-value {
+  fill: none; stroke: url(#none); stroke-width: 9; stroke-linecap: round;
+  stroke: #e8c39e; stroke-dasharray: 326.7; filter: drop-shadow(0 0 8px rgba(232, 195, 158, 0.55));
+  transition: stroke-dashoffset 0.6s ease;
+}
+.cibo-ring-label {
+  position: absolute; inset: 0; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; text-align: center;
+}
+.cibo-ring-label b { font-size: 1.7rem; letter-spacing: -0.04em; line-height: 1; }
+.cibo-ring-label span { margin-top: 4px; font-size: 0.65rem; color: var(--cibo-muted); text-transform: uppercase; letter-spacing: 0.08em; font-weight: 700; }
+.cibo-stage-copy { margin: 0 0 12px; color: #d7c4b2; font-size: 0.86rem; line-height: 1.45; }
+.cibo-slots-mini { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.cibo-mini {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
+  padding: 9px 10px; border-radius: 14px; cursor: pointer; text-align: left;
+  background: rgba(16, 11, 8, 0.4); border: 1px solid rgba(244, 228, 208, 0.1); color: inherit;
+}
+.cibo-mini.on { border-color: rgba(143, 188, 143, 0.55); background: rgba(143, 188, 143, 0.12); }
+.cibo-mini i { font-style: normal; font-size: 1rem; }
+.cibo-mini strong { font-size: 0.72rem; }
+.cibo-mini em { font-style: normal; font-size: 0.68rem; color: var(--cibo-muted); font-weight: 700; }
+.cibo-copy {
+  margin-top: 10px; width: 100%; padding: 9px 12px; border-radius: 12px; cursor: pointer;
+  border: 1px solid rgba(232, 195, 158, 0.3); background: transparent; color: #e8c39e; font-weight: 800; font-size: 0.78rem;
+}
+@media (max-width: 620px) {
+  .cibo-stage-grid { grid-template-columns: 1fr; justify-items: center; }
+  .cibo-stage-meta { width: 100%; }
+}
 .cibo-tabs { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; }
 .cibo-tabs a {
   flex: 0 0 auto; text-decoration: none; color: var(--cibo-muted);

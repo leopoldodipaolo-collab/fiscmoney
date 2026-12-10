@@ -32,7 +32,7 @@ FAMILY_LABELS = {
 
 # name, family, kcal_per_unit, typical_slot, extras, brand, unit
 # unit: porzione | pezzo | fetta | tazza
-# extras: coffee | pezzi | fetta | sugo | olio | cottura
+# extras: coffee | pezzi | fetta | sugo | olio | cottura | condimento
 SEED_FOODS = [
     ("Caffè", "bevande", 5, "colazione", "coffee", None, "tazza"),
     ("Cappuccino", "bevande", 120, "colazione", None, None, "tazza"),
@@ -50,18 +50,34 @@ SEED_FOODS = [
     ("Macine", "dolci", 45, "colazione", "pezzi", "Mulino Bianco", "pezzo"),
     ("Mela", "frutta", 80, "colazione", None, None, "porzione"),
     ("Banana", "frutta", 95, "colazione", None, None, "porzione"),
-    ("Pasta", "carboidrati", 380, "pranzo", "sugo", None, "porzione"),
-    ("Riso", "carboidrati", 350, "pranzo", "sugo", None, "porzione"),
-    ("Pizza", "carboidrati", 700, "cena", None, None, "porzione"),
+    ("Pasta", "carboidrati", 380, "pranzo", "sugo,condimento", None, "porzione", "lavoro"),
+    ("Pasta alle verdure", "carboidrati", 400, "pranzo", "sugo,condimento", None, "porzione", "weekend_pranzo"),
+    ("Riso", "carboidrati", 350, "pranzo", "sugo,condimento", None, "porzione", "lavoro"),
+    ("Insalata di pollo", "proteine", 380, "pranzo", "olio", None, "porzione", "lavoro"),
+    ("Insalata di riso", "carboidrati", 420, "pranzo", "condimento,olio", None, "porzione", "lavoro"),
+    ("Panino affettati", "carboidrati", 450, "pranzo", None, None, "porzione", "lavoro"),
+    ("Ceci", "proteine", 290, "pranzo", "olio", None, "porzione", "lavoro"),
+    ("Fagioli", "proteine", 300, "pranzo", "olio", None, "porzione", "lavoro"),
+    ("Pizza", "carboidrati", 700, "pranzo", "condimento", None, "porzione", "lavoro"),
+    ("Pizza e patatine", "carboidrati", 920, "cena", None, None, "porzione", "weekend"),
+    ("Hamburger", "proteine", 680, "cena", None, None, "porzione", "weekend"),
+    ("Wurstel e patatine", "proteine", 750, "cena", None, None, "porzione", "weekend"),
+    ("Patatine", "carboidrati", 380, "cena", None, None, "porzione", "weekend"),
     ("Pane", "carboidrati", 160, "pranzo", "fetta", None, "fetta"),
     ("Pollo", "proteine", 220, "pranzo", "cottura", None, "porzione"),
     ("Manzo", "proteine", 280, "cena", "cottura", None, "porzione"),
     ("Pesce", "proteine", 200, "cena", "cottura", None, "porzione"),
     ("Uova", "proteine", 160, "colazione", "cottura", None, "porzione"),
     ("Affettati", "proteine", 180, "cena", None, None, "porzione"),
-    ("Insalata", "verdure", 40, "pranzo", "olio", None, "porzione"),
-    ("Verdure cotte", "verdure", 70, "cena", "olio", None, "porzione"),
-    ("Minestra", "verdure", 150, "cena", None, None, "porzione"),
+    ("Carne", "proteine", 320, "cena", "cottura", None, "porzione", "cena"),
+    ("Pastina", "carboidrati", 240, "cena", "sugo,condimento", None, "porzione", "cena"),
+    ("Vellutata", "verdure", 190, "cena", None, None, "porzione", "cena"),
+    ("Scamorza", "latticini", 280, "cena", None, None, "porzione", "cena"),
+    ("Patate e peperoni", "verdure", 260, "cena", "olio", None, "porzione", "cena"),
+    ("Insalata", "verdure", 40, "cena", "olio", None, "porzione", "contorno"),
+    ("Patate", "verdure", 180, "cena", "olio", None, "porzione", "contorno"),
+    ("Verdure cotte", "verdure", 70, "cena", "olio", None, "porzione", "contorno"),
+    ("Minestra", "verdure", 150, "cena", "condimento", None, "porzione", "cena"),
     ("Formaggio", "latticini", 110, "cena", None, None, "porzione"),
     ("Olio extra", "grassi", 90, "pranzo", None, None, "porzione"),
     ("Gelato", "dolci", 220, "merenda", None, None, "porzione"),
@@ -74,6 +90,42 @@ SEED_FOODS = [
 ]
 
 COFFEE_KCAL = {"corto": 3, "medio": 5, "lungo": 8, "macchiato": 18}
+
+CONDIMENTO_LABELS = {
+    "carne": "Carne",
+    "pesce": "Pesce",
+    "uova": "Uova",
+    "verdure": "Verdure",
+    "legumi": "Legumi",
+    "formaggio": "Formaggio",
+    "pomodoro": "Sugo semplice",
+}
+
+# Se il piatto è già proteina/verdura, il mix si capisce dal nome.
+FOOD_PLATE_KIND = {
+    "Pollo": "carne",
+    "Manzo": "carne",
+    "Carne": "carne",
+    "Affettati": "carne",
+    "Panino affettati": "carne",
+    "Insalata di pollo": "carne",
+    "Hamburger": "carne",
+    "Wurstel e patatine": "carne",
+    "Pesce": "pesce",
+    "Uova": "uova",
+    "Ceci": "legumi",
+    "Fagioli": "legumi",
+    "Insalata": "verdure",
+    "Insalata di riso": "verdure",
+    "Verdure cotte": "verdure",
+    "Patate": "verdure",
+    "Patate e peperoni": "verdure",
+    "Vellutata": "verdure",
+    "Pasta alle verdure": "verdure",
+    "Formaggio": "formaggio",
+    "Scamorza": "formaggio",
+    "Yogurt": "formaggio",
+}
 
 
 def get_cibo_conn() -> sqlite3.Connection:
@@ -144,20 +196,26 @@ def init_cibo_db() -> None:
         _ensure_column(conn, "foods", "unit", "unit TEXT DEFAULT 'porzione'")
         _ensure_column(conn, "meal_items", "qty", "qty INTEGER NOT NULL DEFAULT 1")
         _ensure_column(conn, "meal_items", "extra_note", "extra_note TEXT")
+        _ensure_column(conn, "meal_items", "condimento", "condimento TEXT")
+        _ensure_column(conn, "foods", "context", "context TEXT")
         for row in SEED_FOODS:
-            name, family, kcal, slot, extras, brand, unit = row
+            if len(row) == 7:
+                name, family, kcal, slot, extras, brand, unit = row
+                context = None
+            else:
+                name, family, kcal, slot, extras, brand, unit, context = row
             existing = conn.execute("SELECT id FROM foods WHERE name = ?", (name,)).fetchone()
             if existing:
                 conn.execute(
-                    """UPDATE foods SET family=?, kcal_portion_m=?, typical_slot=?, extras=?, brand=?, unit=?, is_active=1
+                    """UPDATE foods SET family=?, kcal_portion_m=?, typical_slot=?, extras=?, brand=?, unit=?, context=?, is_active=1
                        WHERE id=?""",
-                    (family, kcal, slot, extras, brand, unit, existing["id"]),
+                    (family, kcal, slot, extras, brand, unit, context, existing["id"]),
                 )
             else:
                 conn.execute(
-                    """INSERT INTO foods (name, family, kcal_portion_m, typical_slot, extras, brand, unit)
-                       VALUES (?, ?, ?, ?, ?, ?, ?)""",
-                    (name, family, kcal, slot, extras, brand, unit),
+                    """INSERT INTO foods (name, family, kcal_portion_m, typical_slot, extras, brand, unit, context)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                    (name, family, kcal, slot, extras, brand, unit, context),
                 )
         conn.commit()
     finally:
@@ -166,11 +224,28 @@ def init_cibo_db() -> None:
 
 def _parse_day(raw: str | None) -> date:
     if raw:
-        try:
-            return datetime.strptime(raw[:10], "%Y-%m-%d").date()
-        except ValueError:
-            pass
+        text = raw.strip()[:10]
+        for fmt in ("%Y-%m-%d", "%d/%m/%Y", "%d-%m-%Y"):
+            try:
+                return datetime.strptime(text, fmt).date()
+            except ValueError:
+                continue
     return date.today()
+
+
+def format_day_it(value) -> str:
+    if isinstance(value, date):
+        return value.strftime("%d/%m/%Y")
+    try:
+        return datetime.strptime(str(value)[:10], "%Y-%m-%d").strftime("%d/%m/%Y")
+    except ValueError:
+        return str(value)
+
+
+def plate_kind(name: str | None, condimento: str | None) -> str | None:
+    if condimento:
+        return condimento
+    return FOOD_PLATE_KIND.get(name or "")
 
 
 def extra_kcal(food_extras: str | None, sugo: str | None, formaggio: bool, cottura: str | None, olio: bool) -> int:
@@ -315,6 +390,7 @@ def add_item(
     olio: bool = False,
     qty: int = 1,
     extra_note: str | None = None,
+    condimento: str | None = None,
 ) -> dict:
     init_cibo_db()
     conn = get_cibo_conn()
@@ -340,8 +416,8 @@ def add_item(
         meal_id = _get_or_create_meal(conn, user_id, meal_date, slot)
         conn.execute(
             """INSERT INTO meal_items
-               (meal_id, food_id, size, extra_sugo, extra_formaggio, extra_cottura, extra_olio, kcal, created_at, qty, extra_note)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+               (meal_id, food_id, size, extra_sugo, extra_formaggio, extra_cottura, extra_olio, kcal, created_at, qty, extra_note, condimento)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 meal_id,
                 food_id,
@@ -354,6 +430,7 @@ def add_item(
                 datetime.now().isoformat(timespec="seconds"),
                 max(1, int(qty or 1)),
                 extra_note,
+                condimento if condimento in CONDIMENTO_LABELS else None,
             ),
         )
         conn.execute(
@@ -410,8 +487,8 @@ def copy_yesterday(user_id: int, meal_date: str) -> int:
             for it in items:
                 conn.execute(
                     """INSERT INTO meal_items
-                       (meal_id, food_id, size, extra_sugo, extra_formaggio, extra_cottura, extra_olio, kcal, created_at, qty, extra_note)
-                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                       (meal_id, food_id, size, extra_sugo, extra_formaggio, extra_cottura, extra_olio, kcal, created_at, qty, extra_note, condimento)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                     (
                         dest,
                         it["food_id"],
@@ -424,6 +501,7 @@ def copy_yesterday(user_id: int, meal_date: str) -> int:
                         datetime.now().isoformat(timespec="seconds"),
                         it["qty"] if "qty" in it.keys() else 1,
                         it["extra_note"] if "extra_note" in it.keys() else None,
+                        it["condimento"] if "condimento" in it.keys() else None,
                     ),
                 )
                 copied += 1
@@ -452,6 +530,8 @@ def day_log(user_id: int, meal_date: str) -> dict:
         total = 0
         for r in rows:
             item = dict(r)
+            kind = plate_kind(item.get("name"), item.get("condimento"))
+            item["condimento_label"] = CONDIMENTO_LABELS.get(kind or "", "")
             meals[r["slot"]]["dishes"].append(item)
             meals[r["slot"]]["kcal"] += r["kcal"]
             total += r["kcal"]
@@ -509,7 +589,7 @@ def period_summary(user_id: int, view: str, pivot: date) -> dict:
     try:
         rows = conn.execute(
             """
-            SELECT m.meal_date, m.slot, mi.kcal, f.family, f.name
+            SELECT m.meal_date, m.slot, mi.kcal, f.family, f.name, mi.condimento
             FROM meal_items mi
             JOIN meals m ON m.id = mi.meal_id
             JOIN foods f ON f.id = mi.food_id
@@ -520,11 +600,15 @@ def period_summary(user_id: int, view: str, pivot: date) -> dict:
         days: dict[str, int] = defaultdict(int)
         families: dict[str, int] = defaultdict(int)
         names: dict[str, int] = defaultdict(int)
+        plates: dict[str, int] = defaultdict(int)
         total = 0
         for r in rows:
             days[r["meal_date"]] += r["kcal"]
             families[r["family"]] += r["kcal"]
             names[r["name"]] += 1
+            kind = plate_kind(r["name"], r["condimento"] if "condimento" in r.keys() else None)
+            if kind:
+                plates[kind] += 1
             total += r["kcal"]
         n_days = max(1, (end - start).days + 1)
         logged_days = len(days)
@@ -538,8 +622,19 @@ def period_summary(user_id: int, view: str, pivot: date) -> dict:
             }
             for k, v in sorted(families.items(), key=lambda x: -x[1])
         ]
-        day_rows = [{"date": d, "kcal": days[d]} for d in sorted(days.keys())]
-        suggestions = build_suggestions(families, names, logged_days, view)
+        plate_rows = [
+            {
+                "key": k,
+                "label": CONDIMENTO_LABELS.get(k, k.title()),
+                "count": v,
+            }
+            for k, v in sorted(plates.items(), key=lambda x: -x[1])
+        ]
+        day_rows = [
+            {"date": d, "date_it": format_day_it(d), "kcal": days[d]}
+            for d in sorted(days.keys())
+        ]
+        suggestions = build_suggestions(families, names, logged_days, view, plates)
         return {
             "view": view,
             "label": label,
@@ -550,6 +645,7 @@ def period_summary(user_id: int, view: str, pivot: date) -> dict:
             "logged_days": logged_days,
             "span_days": n_days,
             "families": fam_rows,
+            "plates": plate_rows,
             "days": day_rows,
             "suggestions": suggestions,
         }
@@ -557,26 +653,31 @@ def period_summary(user_id: int, view: str, pivot: date) -> dict:
         conn.close()
 
 
-def build_suggestions(families: dict, names: dict, logged_days: int, view: str) -> list[str]:
+def build_suggestions(families: dict, names: dict, logged_days: int, view: str, plates: dict | None = None) -> list[str]:
     tips: list[str] = []
+    plates = plates or {}
     if logged_days == 0:
         return ["Nessun pasto in questo periodo. Parti da Oggi e tocca i chip."]
     carb = families.get("carboidrati", 0)
-    veg = families.get("verdure", 0)
+    veg = families.get("verdure", 0) + plates.get("verdure", 0)
     prot = families.get("proteine", 0)
-    fish = names.get("Pesce", 0)
+    fish = names.get("Pesce", 0) + plates.get("pesce", 0)
     pasta = names.get("Pasta", 0) + names.get("Riso", 0) + names.get("Pizza", 0)
     total = sum(families.values()) or 1
-    if veg / total < 0.08:
-        tips.append("Poche verdure: aggiungi insalata o verdure cotte a pranzo o cena.")
+    if veg < 1 and families.get("verdure", 0) / total < 0.08:
+        tips.append("Poche verdure: insalata, verdure cotte, o pasta/minestra condite con verdure.")
     if fish == 0 and view in ("week", "month"):
-        tips.append("Nessun pesce in questo periodo. Un pasto di pesce a settimana basta come spunto.")
+        tips.append("Nessun pesce in questo periodo (né piatto né condimento). Un pasto a settimana basta come spunto.")
+    if plates.get("uova", 0) == 0 and names.get("Uova", 0) == 0 and view == "week":
+        tips.append("Niente uova questa settimana.")
+    if plates.get("carne", 0) >= 5 and plates.get("pesce", 0) == 0 and view == "week":
+        tips.append("Tanta carne, zero pesce. Alterna il condimento di pasta o minestra.")
     if pasta >= max(4, logged_days // 2) and view == "week":
         tips.append("Tanta pasta/riso/pizza questa settimana. Alterna con proteine e verdure.")
     if carb / total > 0.45:
         tips.append("I carboidrati pesano oltre il 45% delle kcal. Riduci porzione L o il sugo abbondante.")
-    if prot / total < 0.12:
-        tips.append("Poche proteine (pollo, pesce, uova, affettati).")
+    if prot / total < 0.12 and plates.get("carne", 0) + plates.get("pesce", 0) + plates.get("uova", 0) < 2:
+        tips.append("Poche proteine (carne, pesce, uova, affettati o condimento).")
     if not tips:
         tips.append("Mix ragionevole. Continua così, senza ossessione sui grammi.")
     return tips[:4]

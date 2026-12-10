@@ -3,25 +3,54 @@
 
 {% block content %}
 {% if view == 'oggi' %}
-<div class="cibo-hero">
-  <h1>Oggi</h1>
-  <p>Registra il pasto in due tap: scegli l’alimento, poi rispondi solo a quello che serve.</p>
-  <form method="get" action="{{ url_for('cibo_home') }}">
-    <input type="hidden" name="view" value="oggi">
-    <input type="date" name="date" value="{{ day }}" onchange="this.form.submit()" style="background:#2a211c;color:#f6efe6;border:1px solid rgba(244,228,208,.12);border-radius:12px;padding:8px 10px;">
-  </form>
-</div>
+{% set ring_pct = [100, (log.total_kcal / 20)|int]|min %}
+<section class="cibo-stage">
+  <div class="cibo-stage-glow" aria-hidden="true"></div>
+  <div class="cibo-stage-top">
+    <div>
+      <div class="cibo-kicker">{% if is_today %}Adesso{% else %}Diario{% endif %} · {{ weekday_it }}</div>
+      <h1>{% if is_today %}Oggi{% else %}Quel giorno{% endif %}</h1>
+    </div>
+    <div class="cibo-datebar">
+      <a class="cibo-date-nav" href="{{ url_for('cibo_home', view='oggi', date=prev_day) }}" aria-label="Giorno precedente">‹</a>
+      <form method="get" action="{{ url_for('cibo_home') }}">
+        <input type="hidden" name="view" value="oggi">
+        <input class="cibo-date-it" name="date_it" value="{{ day_it }}" inputmode="numeric" placeholder="gg/mm/aaaa" pattern="\d{2}/\d{2}/\d{4}" title="giorno/mese/anno" onchange="this.form.submit()">
+      </form>
+      <a class="cibo-date-nav" href="{{ url_for('cibo_home', view='oggi', date=next_day) }}" aria-label="Giorno successivo">›</a>
+    </div>
+  </div>
 
-<div class="cibo-kpis">
-  <div class="cibo-kpi"><b>{{ log.total_kcal }}</b><span>kcal</span></div>
-  <div class="cibo-kpi"><b>{{ log.meals|selectattr('dishes')|list|length }}/4</b><span>pasti</span></div>
-  <div class="cibo-kpi"><b>{{ log.branded|length }}</b><span>a pezzo</span></div>
-</div>
-
-<form method="post" action="{{ url_for('cibo_copy_yesterday') }}" style="margin-bottom:12px;">
-  <input type="hidden" name="date" value="{{ day }}">
-  <button class="ghost" type="submit">Copia ieri</button>
-</form>
+  <div class="cibo-stage-grid">
+    <div class="cibo-ring-wrap">
+      <svg class="cibo-ring" viewBox="0 0 120 120" aria-hidden="true">
+        <circle class="cibo-ring-track" cx="60" cy="60" r="52"></circle>
+        <circle class="cibo-ring-value" cx="60" cy="60" r="52"
+          style="stroke-dashoffset: {{ (326.7 * (1 - (ring_pct / 100)))|round(1) }}"></circle>
+      </svg>
+      <div class="cibo-ring-label">
+        <b>{{ log.total_kcal }}</b>
+        <span>kcal stimate</span>
+      </div>
+    </div>
+    <div class="cibo-stage-meta">
+      <p class="cibo-stage-copy">Due tap: alimento, poi solo le domande giuste. Anello su ~2.000 kcal, solo come riferimento visivo.</p>
+      <div class="cibo-slots-mini">
+        {% for meal in log.meals %}
+        <button type="button" class="cibo-mini {% if meal.dishes %}on{% endif %}" onclick="openPick('{{ meal.key }}', '{{ meal.label }}')">
+          <i>{{ meal.icon }}</i>
+          <strong>{{ meal.label }}</strong>
+          <em>{% if meal.kcal %}{{ meal.kcal }}{% else %}—{% endif %}</em>
+        </button>
+        {% endfor %}
+      </div>
+      <form method="post" action="{{ url_for('cibo_copy_yesterday') }}">
+        <input type="hidden" name="date" value="{{ day }}">
+        <button class="cibo-copy" type="submit">Copia ieri nel giorno</button>
+      </form>
+    </div>
+  </div>
+</section>
 
 {% for meal in log.meals %}
 <section class="cibo-slot">
@@ -38,6 +67,7 @@
         {% if it.extra_note %} · {{ it.extra_note }}{% endif %}
         {% if it.qty and it.qty > 1 %} · ×{{ it.qty }}{% endif %}
         {% if it.unit == 'fetta' %} · fetta {{ it.size }}{% endif %}
+        {% if it.condimento_label %} · {{ it.condimento_label }}{% endif %}
         {% if it.extra_sugo %} · sugo {{ it.extra_sugo }}{% endif %}
         {% if it.extra_cottura %} · {{ it.extra_cottura }}{% endif %}
       </div>
@@ -65,13 +95,22 @@
 {% for tip in period.suggestions %}
   <div class="tip">{{ tip }}</div>
 {% endfor %}
+{% if period.plates %}
+  <h2 style="font-size:1rem;margin:18px 0 8px;">Nel piatto</h2>
+  <p class="muted" style="margin-top:0;">Quante volte carne, pesce, uova, verdure — anche come condimento di pasta o minestra.</p>
+  <div class="cibo-kpis" style="grid-template-columns: repeat(auto-fit, minmax(90px, 1fr));">
+    {% for p in period.plates %}
+    <div class="cibo-kpi"><b>{{ p.count }}</b><span>{{ p.label }}</span></div>
+    {% endfor %}
+  </div>
+{% endif %}
 {% for fam in period.families %}
   <div class="muted">{{ fam.label }} · {{ fam.kcal }} kcal ({{ fam.pct }}%)</div>
   <div class="bar"><i style="width:{{ fam.pct }}%"></i></div>
 {% endfor %}
 {% for d in period.days %}
   <a class="cibo-row" href="{{ url_for('cibo_home', date=d.date, view='oggi') }}" style="text-decoration:none;color:inherit;">
-    <div class="nm">{{ d.date }}</div>
+    <div class="nm">{{ d.date_it or d.date }}</div>
     <div class="meta">{{ d.kcal }} kcal</div>
   </a>
 {% endfor %}
@@ -84,9 +123,11 @@
       <strong id="pickTitle">Scegli</strong>
       <button class="cibo-x" type="button" onclick="closeSheets()">×</button>
     </div>
-    <input class="cibo-search" id="ciboSearch" type="search" placeholder="Cerca caffè, ciambellone, plumcake…" oninput="filterChips()">
-    <p class="muted" id="pickHint" style="margin-top:0;">Suggeriti per questo pasto. Il resto è nel catalogo.</p>
+    <input class="cibo-search" id="ciboSearch" type="search" placeholder="Cerca insalata, pasta, hamburger…" oninput="filterChips()">
+    <p class="muted" id="pickHint" style="margin-top:0;">I tuoi piatti per questo momento.</p>
     <div class="chips" id="slotChips"></div>
+    <p class="muted" id="otherLabel" style="margin-top:16px;">Altro</p>
+    <div class="chips" id="otherChips"></div>
     <p class="muted" style="margin-top:16px;">Frequenti</p>
     <div class="chips" id="freqChips">
       {% for f in log.frequent %}
@@ -140,8 +181,20 @@
           <button type="button" onclick="chgQty(1)">+</button>
         </div>
       </div>
+      <div class="prompt" id="extraCondimento">
+        <p>Condimento / cosa c’è nel piatto?</p>
+        <div class="seg">
+          <label><input type="radio" name="condimento" value="carne"> Carne</label>
+          <label><input type="radio" name="condimento" value="pesce"> Pesce</label>
+          <label><input type="radio" name="condimento" value="uova"> Uova</label>
+          <label><input type="radio" name="condimento" value="verdure"> Verdure</label>
+          <label><input type="radio" name="condimento" value="legumi"> Legumi</label>
+          <label><input type="radio" name="condimento" value="formaggio"> Formaggio</label>
+          <label><input type="radio" name="condimento" value="pomodoro"> Sugo semplice</label>
+        </div>
+      </div>
       <div class="prompt" id="extraSugo">
-        <p>Sugo</p>
+        <p>Quanto sugo?</p>
         <div class="seg">
           <label><input type="radio" name="sugo" value="scarso"> scarso</label>
           <label><input type="radio" name="sugo" value="normale" checked> normale</label>
@@ -171,18 +224,32 @@
 <script type="application/json" id="ciboFoodsJson">{{ log.foods|tojson }}</script>
 <script>
 const CIBO_FOODS = Object.fromEntries((JSON.parse(document.getElementById('ciboFoodsJson').textContent) || []).map(f => [String(f.id), f]));
+const CIBO_WEEKEND = {{ 'true' if is_weekend else 'false' }};
+function chipBtn(f) {
+  return `<button type="button" class="chip" data-name="${(f.name+' '+(f.brand||'')).replace(/"/g,'')}" onclick="chooseFood(${f.id})">${f.name}${f.brand?`<small>${f.brand}</small>`:''}</button>`;
+}
 function closeSheets() {
   document.getElementById('pickSheet').classList.remove('open');
   document.getElementById('askSheet').classList.remove('open');
 }
+function featuredFor(slot) {
+  const all = Object.values(CIBO_FOODS);
+  if (slot === 'pranzo' && !CIBO_WEEKEND) return { hint: 'Pranzo da lavoro, già pronto.', list: all.filter(f => f.context === 'lavoro') };
+  if (slot === 'pranzo' && CIBO_WEEKEND) return { hint: 'Pranzo del weekend (pasta alle verdure e il resto).', list: all.filter(f => f.context === 'weekend_pranzo' || f.context === 'lavoro') };
+  if (slot === 'cena' && !CIBO_WEEKEND) return { hint: 'Cena in casa + contorni.', list: all.filter(f => f.context === 'cena' || f.context === 'contorno') };
+  if (slot === 'cena' && CIBO_WEEKEND) return { hint: 'Weekend: se vuoi sgarrare, è qui sotto.', list: all.filter(f => f.context === 'weekend' || f.context === 'cena' || f.context === 'contorno') };
+  return { hint: 'Suggeriti per questo pasto.', list: all.filter(f => f.typical_slot === slot) };
+}
 function openPick(slot, label) {
   document.getElementById('ciboSlot').value = slot;
   document.getElementById('pickTitle').textContent = 'Scegli · ' + label;
-  const wrap = document.getElementById('slotChips');
-  const list = Object.values(CIBO_FOODS).filter(f => f.typical_slot === slot);
-  wrap.innerHTML = list.map(f =>
-    `<button type="button" class="chip" data-name="${(f.name+' '+(f.brand||'')).replace(/"/g,'')}" onclick="chooseFood(${f.id})">${f.name}${f.brand?`<small>${f.brand}</small>`:''}</button>`
-  ).join('');
+  const feat = featuredFor(slot);
+  document.getElementById('pickHint').textContent = feat.hint;
+  document.getElementById('slotChips').innerHTML = feat.list.map(chipBtn).join('') || '<span class="muted">Nessun piatto fisso.</span>';
+  const featuredIds = new Set(feat.list.map(f => f.id));
+  const others = Object.values(CIBO_FOODS).filter(f => !featuredIds.has(f.id) && (f.typical_slot === slot || f.context === 'contorno'));
+  document.getElementById('otherChips').innerHTML = others.map(chipBtn).join('');
+  document.getElementById('otherLabel').style.display = others.length ? '' : 'none';
   document.getElementById('askSheet').classList.remove('open');
   document.getElementById('pickSheet').classList.add('open');
 }
@@ -209,6 +276,7 @@ function chooseFood(id) {
   show('extraCoffee', isCoffee);
   show('extraQty', isPezzi || isFetta);
   show('extraSize', !isCoffee && !isPezzi);
+  show('extraCondimento', extras.includes('condimento'));
   show('extraSugo', extras.includes('sugo'));
   show('extraOlio', extras.includes('olio'));
   show('extraCottura', extras.includes('cottura'));

@@ -87,6 +87,7 @@ from services.cibo_engine import (
     day_log as cibo_day_log,
     period_summary as cibo_period_summary,
     _parse_day as cibo_parse_day,
+    format_day_it as cibo_format_day_it,
     list_foods as cibo_list_foods,
     get_cibo_conn,
 )
@@ -6131,15 +6132,28 @@ def api_search_omnibar():
 def cibo_home():
     init_cibo_db()
     user_id = session.get("user_id")
-    day = cibo_parse_day(request.args.get("date")).isoformat()
+    pivot = cibo_parse_day(request.args.get("date_it") or request.args.get("date"))
+    day = pivot.isoformat()
     view = request.args.get("view") or "oggi"
     if view not in ("oggi", "week", "month", "year"):
         view = "oggi"
     log = cibo_day_log(user_id, day)
     period = None
     if view != "oggi":
-        period = cibo_period_summary(user_id, view, cibo_parse_day(day))
-    return render_template("cibo/oggi.html", view=view, day=day, log=log, period=period)
+        period = cibo_period_summary(user_id, view, pivot)
+    return render_template(
+        "cibo/oggi.html",
+        view=view,
+        day=day,
+        day_it=cibo_format_day_it(pivot),
+        weekday_it=["lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato", "domenica"][pivot.weekday()],
+        prev_day=(pivot - timedelta(days=1)).isoformat(),
+        next_day=(pivot + timedelta(days=1)).isoformat(),
+        is_today=pivot.isoformat() == datetime.now().strftime("%Y-%m-%d"),
+        is_weekend=pivot.weekday() >= 5,
+        log=log,
+        period=period,
+    )
 
 
 @app.route("/cibo/catalogo", endpoint="cibo_catalogo")
@@ -6180,6 +6194,7 @@ def cibo_add():
         olio=bool(request.form.get("olio")),
         qty=qty,
         extra_note=extra_note,
+        condimento=request.form.get("condimento"),
     )
     if not res.get("ok"):
         flash(res.get("error") or "Impossibile registrare il piatto.", "error")
