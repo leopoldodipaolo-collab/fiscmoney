@@ -46,6 +46,8 @@ SEED_FOODS = [
     ("Marmellata", "dolci", 50, "colazione", None, None, "porzione"),
     ("Cornetto", "dolci", 280, "colazione", None, None, "pezzo"),
     ("Ciambellone", "dolci", 210, "colazione", "fetta", "casa", "fetta"),
+    ("Panettone", "dolci", 220, "colazione", "fetta", None, "fetta"),
+    ("Pandoro", "dolci", 240, "colazione", "fetta", None, "fetta"),
     ("Plumcake classico", "dolci", 146, "colazione", "pezzi", "Mulino Bianco", "pezzo"),
     ("Pangoccioli", "dolci", 178, "colazione", "pezzi", "Mulino Bianco", "pezzo"),
     ("Gocciole", "dolci", 47, "colazione", "pezzi", "Mulino Bianco", "pezzo"),
