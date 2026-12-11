@@ -6147,6 +6147,16 @@ def _cibo_shift_period(view: str, pivot, direction: int) -> str:
     return _date(first.year, first.month + 1, 1).isoformat()
 
 
+def _cibo_oggi_redirect(day, pick=None, fragment=None):
+    kwargs = {"date": day, "view": "oggi"}
+    if pick:
+        kwargs["pick"] = pick
+    url = url_for("cibo_home", **kwargs)
+    if fragment:
+        url += "#" + fragment
+    return redirect(url)
+
+
 @app.route("/cibo")
 @login_required
 def cibo_home():
@@ -6195,7 +6205,7 @@ def cibo_garmin():
         if burned is None:
             burned = int(res.get("active_kcal") or 0) + int(res.get("resting_kcal") or 0)
         flash(f"Garmin · {burned} kcal bruciate oggi.", "success")
-    return redirect(url_for("cibo_home", date=day, view="oggi"))
+    return _cibo_oggi_redirect(day, fragment="garmin")
 
 
 @app.route("/cibo/ristorante", methods=["POST"], endpoint="cibo_ristorante")
@@ -6208,7 +6218,7 @@ def cibo_ristorante():
         flash(res.get("error") or "Menu non registrato.", "error")
     else:
         flash(f"Ristorante · {res.get('kcal', 0)} kcal, portate separate per il mix.", "success")
-    return redirect(url_for("cibo_home", date=day, view="oggi"))
+    return _cibo_oggi_redirect(day, pick=request.form.get("slot") or "cena")
 
 
 @app.route("/cibo/catalogo", endpoint="cibo_catalogo")
@@ -6236,7 +6246,12 @@ def cibo_add():
         qty = int(request.form.get("qty") or 1)
     except ValueError:
         qty = 1
-    extra_note = request.form.get("extra_note") or request.form.get("coffee") or request.form.get("pizza_format")
+    extra_note = (
+        request.form.get("extra_note")
+        or request.form.get("coffee")
+        or request.form.get("pizza_format")
+        or request.form.get("drink_l")
+    )
     res = cibo_add_item(
         user_id,
         day,
@@ -6251,16 +6266,17 @@ def cibo_add():
         extra_note=extra_note,
         condimento=request.form.get("condimento"),
     )
+    slot = request.form.get("slot") or "pranzo"
     if not res.get("ok"):
         flash(res.get("error") or "Impossibile registrare il piatto.", "error")
-        return redirect(url_for("cibo_home", date=day, view="oggi"))
+        return _cibo_oggi_redirect(day, pick=slot)
     try:
         pane_qty = int(request.form.get("pane_qty") or 0)
     except ValueError:
         pane_qty = 0
     if pane_qty > 0:
-        cibo_add_pane_slices(user_id, day, request.form.get("slot") or "pranzo", pane_qty)
-    return redirect(url_for("cibo_home", date=day, view="oggi"))
+        cibo_add_pane_slices(user_id, day, slot, pane_qty)
+    return _cibo_oggi_redirect(day, pick=slot)
 
 
 @app.route("/cibo/nuovo", methods=["POST"])
@@ -6283,13 +6299,13 @@ def cibo_nuovo():
     )
     if not created.get("ok"):
         flash(created.get("error") or "Impossibile creare il cibo.", "error")
-        return redirect(url_for("cibo_home", date=day, view="oggi"))
+        return _cibo_oggi_redirect(day, pick=slot)
     res = cibo_add_item(user_id, day, slot, created["id"], size="M", qty=1)
     if res.get("ok"):
         flash("Aggiunto al pasto e salvato nel catalogo.", "success")
     else:
         flash(res.get("error") or "Creato nel catalogo, ma non registrato nel pasto.", "warning")
-    return redirect(url_for("cibo_home", date=day, view="oggi"))
+    return _cibo_oggi_redirect(day, pick=slot)
 
 
 @app.route("/cibo/acqua", methods=["POST"])
@@ -6302,7 +6318,7 @@ def cibo_acqua():
     except ValueError:
         qty = 1
     cibo_add_drink(user_id, day, request.form.get("kind") or "bicchiere", qty)
-    return redirect(url_for("cibo_home", date=day, view="oggi"))
+    return _cibo_oggi_redirect(day, fragment="acqua")
 
 
 @app.route("/cibo/acqua/<int:drink_id>/delete", methods=["POST"])
@@ -6311,7 +6327,7 @@ def cibo_acqua_delete(drink_id):
     user_id = session.get("user_id")
     day = request.form.get("date") or datetime.now().strftime("%Y-%m-%d")
     cibo_delete_drink(user_id, drink_id)
-    return redirect(url_for("cibo_home", date=day, view="oggi"))
+    return _cibo_oggi_redirect(day, fragment="acqua")
 
 
 @app.route("/cibo/item/<int:item_id>/delete", methods=["POST"])
@@ -6320,7 +6336,8 @@ def cibo_delete_item_route(item_id):
     user_id = session.get("user_id")
     day = request.form.get("date") or datetime.now().strftime("%Y-%m-%d")
     cibo_delete_item(user_id, item_id)
-    return redirect(url_for("cibo_home", date=day, view="oggi"))
+    slot = request.form.get("slot")
+    return _cibo_oggi_redirect(day, fragment=("slot-" + slot) if slot else None)
 
 
 @app.route("/cibo/prodotto", methods=["POST"])

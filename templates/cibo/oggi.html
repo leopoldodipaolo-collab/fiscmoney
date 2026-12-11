@@ -3,13 +3,15 @@
 
 {% block content %}
 {% if view == 'oggi' %}
-{% set budget = log.budget_kcal or 2000 %}
-{% set ring_pct = [100, ((log.total_kcal / budget) * 100)|int]|min %}
-<section class="cibo-stage">
-  <div class="cibo-stage-glow" aria-hidden="true"></div>
-  <div class="cibo-stage-top">
+{% set burn = log.burn_kcal or 0 %}
+{% set den = burn if log.has_garmin and burn else (log.budget_kcal or 2000) %}
+{% set eat_pct = [100, ((log.total_kcal / (den or 1)) * 100)|int]|min %}
+{% set circ = 339.3 %}
+{% set ring_off = (circ * (1 - eat_pct / 100))|round(1) %}
+<section class="cibo-dash {% if log.has_garmin and log.balance < -40 %}is-hot{% elif log.has_garmin %}has-garmin{% endif %}">
+  <div class="cibo-dash-top">
     <div>
-      <div class="cibo-kicker">{% if is_today %}Food Lab{% else %}Lab{% endif %} · {{ weekday_it }}</div>
+      <p class="cibo-kicker">{{ weekday_it }}</p>
       <h1>{% if is_today %}Oggi{% else %}Quel giorno{% endif %}</h1>
     </div>
     <div class="cibo-datebar">
@@ -22,142 +24,203 @@
     </div>
   </div>
 
-  <div class="cibo-stage-grid">
-    <div class="cibo-ring-wrap">
-      <svg class="cibo-ring" viewBox="0 0 120 120" aria-hidden="true">
-        <circle class="cibo-ring-track" cx="60" cy="60" r="52"></circle>
-        <circle class="cibo-ring-track inner" cx="60" cy="60" r="40"></circle>
-        <circle class="cibo-ring-value" cx="60" cy="60" r="52"
-          style="stroke-dashoffset: {{ (326.7 * (1 - (ring_pct / 100)))|round(1) }}"></circle>
-        {% if log.has_garmin %}
-        <circle class="cibo-ring-active" cx="60" cy="60" r="40"
-          style="stroke-dashoffset: 0"></circle>
-        {% endif %}
+  <div class="cibo-wow">
+    <div class="cibo-wow-stat">
+      <em>Piatto</em>
+      <b>{{ log.total_kcal }}</b>
+      <span>kcal mangiate</span>
+    </div>
+    <div class="cibo-wow-orb">
+      <svg viewBox="0 0 120 120" aria-hidden="true">
+        <circle class="orb-track" cx="60" cy="60" r="54"></circle>
+        <circle class="orb-rest" cx="60" cy="60" r="54"></circle>
+        <circle class="orb-eat" cx="60" cy="60" r="54"
+          stroke-dasharray="{{ circ }}" stroke-dashoffset="{{ ring_off }}"></circle>
       </svg>
-      <div class="cibo-ring-label">
-        <b>{{ log.total_kcal }}</b>
-        <span>{% if log.has_garmin %}su {{ log.burn_kcal }}{% else %}mangiate{% endif %}</span>
+      <div class="cibo-wow-core">
+        {% if log.has_garmin %}
+          {% if log.balance > 40 %}
+          <small>Margine</small>
+          <strong>+{{ log.balance }}</strong>
+          {% elif log.balance < -40 %}
+          <small>Oltre</small>
+          <strong>+{{ log.balance * -1 }}</strong>
+          {% else %}
+          <small>In pari</small>
+          <strong>±{{ log.balance|abs }}</strong>
+          {% endif %}
+        {% else %}
+          <small>Piatto</small>
+          <strong>{{ log.total_kcal }}</strong>
+        {% endif %}
       </div>
     </div>
-    <div class="cibo-stage-meta">
-      {% if log.has_garmin %}
-        {% if log.balance > 40 %}
-        <div class="cibo-balance ok">
-          <em>Margine</em>
-          <b>+{{ log.balance }}</b>
-          <span>Il Garmin ha speso più del piatto.</span>
-        </div>
-        {% elif log.balance < -40 %}
-        <div class="cibo-balance hot">
-          <em>Oltre</em>
-          <b>+{{ log.balance * -1 }}</b>
-          <span>Il piatto ha superato quanto l’orologio ha bruciato oggi.</span>
-        </div>
-        {% else %}
-        <div class="cibo-balance even">
-          <em>In equilibrio</em>
-          <b>±{{ log.balance|abs }}</b>
-          <span>Piatto e Garmin si tengono vicini. Giornata in pari.</span>
-        </div>
-        {% endif %}
-      {% else %}
-        <p class="cibo-stage-copy">Anello sul mangiare. Un numero dal Garmin (totale Calories) e il saldo diventa vero.</p>
-      {% endif %}
-      <div class="cibo-lab-kpis">
-        <div><b>{{ log.total_kcal }}</b><span>Mangiate</span></div>
-        <div><b>{% if log.has_garmin %}{{ log.burn_kcal }}{% else %}—{% endif %}</b><span>Bruciate</span></div>
-        <div><b>{% if log.has_garmin %}{% if log.balance >= 0 %}+{{ log.balance }}{% else %}{{ log.balance }}{% endif %}{% else %}—{% endif %}</b><span>Margine</span></div>
-      </div>
-      <div class="cibo-slots-mini">
-        {% for meal in log.meals %}
-        <button type="button" class="cibo-mini theme-{{ meal.key }} {% if meal.dishes %}on{% endif %}" onclick="openPick('{{ meal.key }}', '{{ meal.label }}')">
-          <i>{{ meal.icon }}</i>
-          <strong>{{ meal.label }}</strong>
-          <em>{% if meal.kcal %}{{ meal.kcal }}{% else %}—{% endif %}</em>
-        </button>
-        {% endfor %}
-      </div>
-      <form method="post" action="{{ url_for('cibo_copy_yesterday') }}">
+    <div class="cibo-wow-stat is-garmin">
+      <em>Garmin</em>
+      <form class="cibo-garmin-big" method="post" action="/cibo/garmin" id="garmin">
         <input type="hidden" name="date" value="{{ day }}">
-        <button class="cibo-copy" type="submit">Copia ieri nel giorno</button>
+        <input name="garmin_kcal" type="number" min="0" max="12000" inputmode="numeric" value="{{ log.burn_kcal or '' }}" placeholder="—" aria-label="Totale Calories Garmin">
+        <button type="submit">Salva</button>
       </form>
+      <span>{% if log.has_garmin %}kcal bruciate{% else %}totale Calories{% endif %}</span>
     </div>
   </div>
 
-  <form class="cibo-garmin" method="post" action="/cibo/garmin">
+  <div class="cibo-duel" aria-hidden="true">
+    <div class="cibo-duel-lane">
+      <i class="eat" style="width:{{ eat_pct }}%"></i>
+    </div>
+    <div class="cibo-duel-cap">
+      <span>Piatto {{ eat_pct }}%</span>
+      <span>{% if log.has_garmin %}del Garmin{% else %}su 2000{% endif %}</span>
+    </div>
+  </div>
+  <form method="post" action="{{ url_for('cibo_copy_yesterday') }}" class="cibo-copy-wrap">
     <input type="hidden" name="date" value="{{ day }}">
-    <div class="cibo-garmin-head">
-      <strong>Garmin</strong>
-      <span>Il totale Calories del giorno, un numero solo</span>
-    </div>
-    <div class="cibo-garmin-grid cibo-garmin-total">
-      <label>Totale kcal
-        <input name="garmin_kcal" type="number" min="0" max="12000" inputmode="numeric" value="{{ log.burn_kcal or '' }}" placeholder="es. 2300">
-      </label>
-      <button type="submit">Salva</button>
-    </div>
+    <button class="cibo-copy-link" type="submit">Copia ieri</button>
   </form>
 </section>
 
+<section class="cibo-day">
 {% for meal in log.meals %}
-<section class="cibo-slot theme-{{ meal.key }}">
-  <h2>{{ meal.icon }} {{ meal.label }} <em>{{ meal.kcal }} kcal</em></h2>
-  {% if not meal.dishes %}
-    <div class="cibo-empty">Vuoto</div>
-  {% endif %}
-  {% for it in meal.dishes %}
-  <div class="cibo-row">
-    <div style="flex:1;">
-      <div class="nm">{{ it.name }}{% if it.brand %} · {{ it.brand }}{% endif %}</div>
-      <div class="meta">
-        {{ it.kcal }} kcal
-        {% if it.extra_note == 'teglia' %} · teglia
-        {% elif it.extra_note == 'piatto' %} · piatto
-        {% elif it.extra_note %} · {{ it.extra_note }}{% endif %}
-        {% if it.unit == 'fetta' %} · {{ it.qty or 1 }} fette
-        {% elif it.qty and it.qty > 1 %} · ×{{ it.qty }}{% endif %}
-        {% if it.unit != 'fetta' and it.size == 'S' %} · piccolo
-        {% elif it.unit != 'fetta' and it.size == 'L' %} · grande
-        {% endif %}
-        {% if it.condimento_label %} · {{ it.condimento_label }}{% endif %}
-        {% if it.extra_sugo %} · sugo {{ it.extra_sugo }}{% endif %}
-        {% if it.extra_cottura %} · {{ it.extra_cottura }}{% endif %}
+  <article class="cibo-meal theme-{{ meal.key }} {% if meal.dishes %}filled{% endif %}" id="slot-{{ meal.key }}">
+    <header class="cibo-meal-head">
+      <button type="button" class="cibo-meal-open" onclick="openPick('{{ meal.key }}', '{{ meal.label }}')">
+        <span class="cibo-meal-ico">{{ meal.icon }}</span>
+        <strong>{{ meal.label }}</strong>
+        <b>{% if meal.kcal %}{{ meal.kcal }} <small>kcal</small>{% else %}0 <small>kcal</small>{% endif %}</b>
+        <span class="cibo-plus" aria-hidden="true">+</span>
+      </button>
+    </header>
+    {% if meal.matrix %}
+    <div class="cibo-matrix">
+      {% for col in meal.matrix if not col.wide %}
+      <div class="cibo-mcol {% if not col.cells %}is-empty{% endif %}">
+        <h3>{{ col.label }}</h3>
+        {% for cell in col.cells %}
+        <div class="cibo-cell{% if cell.hot %} is-hot{% endif %}">
+          <div class="cibo-cell-txt">
+            <span class="nm">{{ cell.name }}{% if cell.brand %} · {{ cell.brand }}{% endif %}{% if cell.qty and cell.qty > 1 and cell.unit != 'fetta' %} ×{{ cell.qty }}{% endif %}</span>
+            {% if cell.hint %}<span class="hint">{{ cell.hint }}</span>{% endif %}
+            {% if cell.hot %}<span class="cibo-hot-tag">più calorica</span>{% endif %}
+          </div>
+          <span class="cibo-kcal-pill">{{ cell.kcal }}</span>
+          <form method="post" action="{{ url_for('cibo_delete_item_route', item_id=cell.id) }}">
+            <input type="hidden" name="date" value="{{ day }}">
+            <input type="hidden" name="slot" value="{{ meal.key }}">
+            <button class="cibo-x" type="submit" aria-label="Elimina">×</button>
+          </form>
+        </div>
+        {% else %}
+        <div class="cibo-mcol-ghost" aria-hidden="true"></div>
+        {% endfor %}
       </div>
+      {% endfor %}
     </div>
-    <form method="post" action="{{ url_for('cibo_delete_item_route', item_id=it.id) }}">
-      <input type="hidden" name="date" value="{{ day }}">
-      <button class="cibo-x" type="submit">×</button>
-    </form>
-  </div>
-  {% endfor %}
-  <button type="button" class="cibo-addbtn" onclick="openPick('{{ meal.key }}', '{{ meal.label }}')">+ Aggiungi</button>
-</section>
+    {% for col in meal.matrix if col.wide %}
+    <div class="cibo-matrix-extra">
+      <h3>{{ col.label }}</h3>
+      {% for cell in col.cells %}
+      <div class="cibo-cell{% if cell.hot %} is-hot{% endif %}">
+        <div class="cibo-cell-txt">
+          <span class="nm">{{ cell.name }}{% if cell.brand %} · {{ cell.brand }}{% endif %}{% if cell.qty and cell.qty > 1 and cell.unit != 'fetta' %} ×{{ cell.qty }}{% endif %}</span>
+          {% if cell.hint %}<span class="hint">{{ cell.hint }}</span>{% endif %}
+          {% if cell.hot %}<span class="cibo-hot-tag">più calorica</span>{% endif %}
+        </div>
+        <span class="cibo-kcal-pill">{{ cell.kcal }}</span>
+        <form method="post" action="{{ url_for('cibo_delete_item_route', item_id=cell.id) }}">
+          <input type="hidden" name="date" value="{{ day }}">
+          <input type="hidden" name="slot" value="{{ meal.key }}">
+          <button class="cibo-x" type="submit" aria-label="Elimina">×</button>
+        </form>
+      </div>
+      {% endfor %}
+    </div>
+    {% endfor %}
+    {% elif meal.dishes %}
+    <ul class="cibo-dishes">
+      {% for it in meal.dishes %}
+      {% set note = it.extra_note or '' %}
+      {% set skip_note = note in ('ristorante', 'secondo', 'menu') or 'primo' in note %}
+      <li class="cibo-dish">
+        <div class="cibo-dish-txt">
+          <span class="nm">{{ it.name }}{% if it.brand %} · {{ it.brand }}{% endif %}{% if it.qty and it.qty > 1 and it.unit != 'fetta' %} ×{{ it.qty }}{% endif %}</span>
+          <span class="hint">
+            {% if note == 'teglia' %}teglia
+            {% elif note == 'piatto' %}piatto
+            {% elif note in ('0.2', '0.4', '0.5') %}{{ note|replace('.', ',') }} L
+            {% elif note in ('corto', 'medio', 'lungo', 'macchiato') %}{{ note }}
+            {% elif not skip_note and note %}{{ note }}
+            {% endif %}
+            {% if it.unit == 'fetta' %}{% if note %} · {% endif %}{{ it.qty or 1 }} fette{% endif %}
+            {% if it.condimento_label and it.condimento_label|lower not in it.name|lower %}{% if note and not skip_note %} · {% endif %}{{ it.condimento_label }}{% endif %}
+            {% if it.extra_sugo and it.extra_sugo != 'normale' %} · sugo {{ it.extra_sugo }}{% endif %}
+            {% if it.extra_cottura == 'padella' %} · padella{% endif %}
+            {% if it.size == 'S' %} · piccolo{% endif %}
+          </span>
+        </div>
+        <span class="cibo-dish-kcal">{{ it.kcal }}</span>
+        <form method="post" action="{{ url_for('cibo_delete_item_route', item_id=it.id) }}">
+          <input type="hidden" name="date" value="{{ day }}">
+          <input type="hidden" name="slot" value="{{ meal.key }}">
+          <button class="cibo-x" type="submit" aria-label="Elimina">×</button>
+        </form>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="cibo-meal-empty">Niente in questo pasto</p>
+    {% endif %}
+  </article>
 {% endfor %}
 
-<section class="cibo-slot cibo-water">
-  <h2>💧 Acqua <em>{{ log.drink_ml }} / {{ log.drink_target }} ml</em></h2>
-  <p class="muted" style="margin:0 0 10px;">A parte dal cibo: bicchieri, bottigliette, thermos. Obiettivo visivo 2 litri.</p>
-  <div class="bar"><i style="width:{{ [100, (log.drink_ml / log.drink_target * 100)|int]|min }}%"></i></div>
-  <div class="cibo-water-taps">
-    {% for k in log.drink_kinds %}
-    <form method="post" action="{{ url_for('cibo_acqua') }}">
-      <input type="hidden" name="date" value="{{ day }}">
-      <input type="hidden" name="kind" value="{{ k.key }}">
-      <input type="hidden" name="qty" value="1">
-      <button type="submit" class="cibo-tap">+ {{ k.label }}<small>{{ k.ml }} ml</small></button>
-    </form>
-    {% endfor %}
-  </div>
-  {% for d in log.drinks %}
-  <div class="cibo-row">
-    <div class="nm">{{ d.label }}{% if d.qty > 1 %} ×{{ d.qty }}{% endif %}</div>
-    <div class="meta">{{ d.ml }} ml</div>
-    <form method="post" action="{{ url_for('cibo_acqua_delete', drink_id=d.id) }}">
-      <input type="hidden" name="date" value="{{ day }}">
-      <button class="cibo-x" type="submit">×</button>
-    </form>
-  </div>
-  {% endfor %}
+  {% set h2o_pct = [100, ((log.drink_ml / log.drink_target) * 100)|int]|min %}
+  {% set h2o_l = (log.drink_ml / 1000)|round(1) %}
+  <article class="cibo-h2o" id="acqua">
+    <div class="cibo-h2o-top">
+      <div>
+        <p class="cibo-kicker">Idratazione</p>
+        <h2>Acqua</h2>
+      </div>
+      <div class="cibo-h2o-num">
+        <b>{{ h2o_l }}</b>
+        <span>/ {{ (log.drink_target / 1000)|round(1) }} L</span>
+      </div>
+    </div>
+    <div class="cibo-h2o-tank">
+      <i style="width:{{ h2o_pct }}%"></i>
+      <em>{{ h2o_pct }}%</em>
+    </div>
+    <div class="cibo-h2o-taps">
+      {% for k in log.drink_kinds %}
+      <form method="post" action="{{ url_for('cibo_acqua') }}">
+        <input type="hidden" name="date" value="{{ day }}">
+        <input type="hidden" name="kind" value="{{ k.key }}">
+        <input type="hidden" name="qty" value="1">
+        <button type="submit" class="cibo-h2o-chip">
+          <b>{{ (k.ml / 1000)|round(1)|string|replace('.', ',') }}</b>
+          <small>{{ k.label }}</small>
+        </button>
+      </form>
+      {% endfor %}
+    </div>
+    {% if log.drink_groups %}
+    <div class="cibo-h2o-log">
+      {% for d in log.drink_groups %}
+      <div class="cibo-cell">
+        <div class="cibo-cell-txt">
+          <span class="nm">{{ d.label }}{% if d.qty > 1 %} ×{{ d.qty }}{% endif %}</span>
+        </div>
+        <span class="cibo-kcal-pill">{{ (d.ml / 1000)|round(1) }} L</span>
+        <form method="post" action="{{ url_for('cibo_acqua_delete', drink_id=d.id) }}">
+          <input type="hidden" name="date" value="{{ day }}">
+          <button class="cibo-x" type="submit" aria-label="Elimina">×</button>
+        </form>
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </article>
 </section>
 
 {% else %}
@@ -376,7 +439,7 @@
       </select>
       <button type="submit" class="save">Salva e registra</button>
     </form>
-    <button type="button" class="sheet-done" onclick="closeSheets()">Chiudi</button>
+    <button type="button" class="sheet-done" onclick="closeSheets()">Fatto, torna al giorno</button>
     </div>
   </div>
 </div>
@@ -424,8 +487,9 @@
         </div>
       </div>
       <div class="prompt" id="extraPizzaTeglia">
-        <p>Condimento (teglia) — salumi: mortadella, salame…</p>
+        <p>Condimento (teglia) — bianca è senza niente. Salumi: mortadella, salame…</p>
         <div class="seg">
+          <label><input type="radio" name="condimento" value="bianca"> Bianca</label>
           <label><input type="radio" name="condimento" value="margherita" checked> Margherita</label>
           <label><input type="radio" name="condimento" value="patate"> Patate</label>
           <label><input type="radio" name="condimento" value="verdure"> Verdure</label>
@@ -443,6 +507,14 @@
           <label><input type="radio" name="condimento" value="capricciosa"> Capricciosa</label>
           <label><input type="radio" name="condimento" value="verdure"> Verdure</label>
           <label><input type="radio" name="condimento" value="tonno"> Tonno</label>
+        </div>
+      </div>
+      <div class="prompt" id="extraDrink">
+        <p>Quanto? (litri)</p>
+        <div class="seg">
+          <label><input type="radio" name="drink_l" value="0.2"> 0,2 <small>bicchiere</small></label>
+          <label><input type="radio" name="drink_l" value="0.4" checked> 0,4 <small>media / lattina</small></label>
+          <label><input type="radio" name="drink_l" value="0.5"> 0,5 <small>pinta</small></label>
         </div>
       </div>
       <div class="prompt" id="extraQty">
@@ -494,7 +566,7 @@
       <div class="prompt" id="extraFormaggio">
         <label><input type="checkbox" name="formaggio" value="1"> Formaggio extra <small>+70</small></label>
       </div>
-      <button type="submit" class="save">Registra</button>
+      <button type="submit" class="save">Aggiungi al pasto</button>
     </form>
     </div>
   </div>
@@ -643,7 +715,7 @@ function applySlotTheme(slot) {
 }
 let currentSlot = 'colazione';
 const GROUP_META = {
-  bevande: { label: 'Bevande', icon: '☕' },
+  bevande: { label: 'Bevande', icon: '🥤' },
   dolci: { label: 'Dolci', icon: '🍰' },
   frutta: { label: 'Frutta', icon: '🍎' },
   frutta_secca: { label: 'Frutta secca', icon: '🥜' },
@@ -665,6 +737,12 @@ const SLOT_GROUP_ORDER = {
 function isRestMenu(f) {
   return (f.extras || '').includes('ristorante') && (f.family === 'ristorante' || f.name === 'Ristorante' || f.name === 'Cena al ristorante');
 }
+function isAcquaChip(f) {
+  return f && f.name === 'Acqua';
+}
+function drinkFoods() {
+  return Object.values(CIBO_FOODS).filter(f => f.family === 'bevande' && !isAcquaChip(f));
+}
 function chipBtn(f) {
   const fam = f.family || '';
   const label = isRestMenu(f) ? 'Ristorante' : f.name;
@@ -675,6 +753,7 @@ function renderGrouped(list, slot) {
   if (!list.length) return '<span class="muted">Nessun piatto in questa sezione.</span>';
   const buckets = {};
   list.forEach(f => {
+    if (isAcquaChip(f)) return;
     const fam = f.family || 'altro';
     (buckets[fam] = buckets[fam] || []).push(f);
   });
@@ -694,12 +773,29 @@ function renderGrouped(list, slot) {
   });
   return html;
 }
+let pageY = 0;
+function lockPage(on) {
+  if (on) {
+    if (!document.body.classList.contains('cibo-sheet-open')) {
+      pageY = window.scrollY;
+      document.body.style.top = '-' + pageY + 'px';
+      document.body.classList.add('cibo-sheet-open');
+    }
+    return;
+  }
+  document.body.classList.remove('cibo-sheet-open');
+  document.body.style.top = '';
+  window.scrollTo(0, pageY);
+}
 function closeSheets(ev) {
   if (ev) ev.preventDefault();
   document.getElementById('pickSheet').classList.remove('open');
   document.getElementById('askSheet').classList.remove('open');
   const rest = document.getElementById('restSheet');
   if (rest) rest.classList.remove('open');
+  lockPage(false);
+  const slotEl = document.getElementById('slot-' + (currentSlot || ''));
+  if (slotEl) slotEl.scrollIntoView({ block: 'start' });
 }
 document.addEventListener('keydown', function (e) {
   if (e.key === 'Escape') closeSheets();
@@ -713,12 +809,13 @@ document.getElementById('ciboRestForm')?.addEventListener('input', restKcal);
 function featuredFor(slot) {
   const all = Object.values(CIBO_FOODS);
   const rest = all.filter(isRestMenu);
-  if (slot === 'pranzo' && !CIBO_WEEKEND) return { hint: 'Pranzo da lavoro, già pronto. Ristorante in fondo.', list: all.filter(f => f.context === 'lavoro' || f.family === 'pane').concat(rest) };
-  if (slot === 'pranzo' && CIBO_WEEKEND) return { hint: 'Pranzo del weekend. Ristorante in fondo.', list: all.filter(f => f.context === 'weekend_pranzo' || f.context === 'lavoro' || f.family === 'pane').concat(rest) };
-  if (slot === 'cena' && !CIBO_WEEKEND) return { hint: 'Cena in casa. Ristorante in fondo, se esci.', list: all.filter(f => f.context === 'cena' || f.context === 'contorno' || f.name === 'Pizza' || f.family === 'pane').concat(rest) };
-  if (slot === 'cena' && CIBO_WEEKEND) return { hint: 'Weekend a casa o sghiro. Ristorante in fondo.', list: all.filter(f => f.context === 'weekend' || f.context === 'cena' || f.context === 'contorno' || f.name === 'Pizza' || f.family === 'pane').concat(rest) };
+  const drinks = drinkFoods();
+  if (slot === 'pranzo' && !CIBO_WEEKEND) return { hint: 'Pranzo da lavoro, già pronto. Ristorante in fondo.', list: all.filter(f => f.context === 'lavoro' || f.family === 'pane').concat(drinks).concat(rest) };
+  if (slot === 'pranzo' && CIBO_WEEKEND) return { hint: 'Pranzo del weekend. Bevande nel pasto, non nell’acqua.', list: all.filter(f => f.context === 'weekend_pranzo' || f.context === 'lavoro' || f.family === 'pane').concat(drinks).concat(rest) };
+  if (slot === 'cena' && !CIBO_WEEKEND) return { hint: 'Cena in casa. Ristorante in fondo, se esci.', list: all.filter(f => f.context === 'cena' || f.context === 'contorno' || f.name === 'Pizza' || f.family === 'pane').concat(drinks).concat(rest) };
+  if (slot === 'cena' && CIBO_WEEKEND) return { hint: 'Weekend: pizza, birra, cola. L’acqua resta sotto.', list: all.filter(f => f.context === 'weekend' || f.context === 'cena' || f.context === 'contorno' || f.name === 'Pizza' || f.family === 'pane').concat(drinks).concat(rest) };
   if (slot === 'merenda_am') return { hint: 'Metà mattina: frutta, secca, yogurt, biscotti.', list: all.filter(f => f.typical_slot === 'merenda_am' || f.typical_slot === 'colazione' || f.family === 'frutta' || f.family === 'frutta_secca' || f.family === 'latticini') };
-  if (slot === 'merenda') return { hint: 'Pomeriggio: frutta, secca, un dolce, un pezzetto di formaggio.', list: all.filter(f => f.typical_slot === 'merenda' || f.family === 'dolci' || f.family === 'frutta' || f.family === 'frutta_secca' || f.family === 'latticini') };
+  if (slot === 'merenda') return { hint: 'Pomeriggio: frutta, un dolce, o una lattina.', list: all.filter(f => f.typical_slot === 'merenda' || f.family === 'dolci' || f.family === 'frutta' || f.family === 'frutta_secca' || f.family === 'latticini').concat(drinks) };
   return { hint: 'Suggeriti per questo pasto.', list: all.filter(f => f.typical_slot === slot) };
 }
 function openPick(slot, label) {
@@ -737,6 +834,7 @@ function openPick(slot, label) {
   const rest = document.getElementById('restSheet');
   if (rest) rest.classList.remove('open');
   document.getElementById('pickSheet').classList.add('open');
+  lockPage(true);
 }
 function toggleNewFood() {
   const form = document.getElementById('newFoodForm');
@@ -754,12 +852,15 @@ function backToPick() {
 function show(id, on) {
   const box = document.getElementById(id);
   if (!box) return;
+  const card = box.closest('.sheet-card');
+  const y = card ? card.scrollTop : 0;
   box.classList.toggle('show', !!on);
   box.querySelectorAll('input').forEach(i => { i.disabled = !on; });
+  if (card) card.scrollTop = y;
 }
 let currentFood = null;
 const SIZE_MULT = { S: 0.7, M: 1, L: 1.4 };
-const PIZZA_TEGLIA = { margherita: 200, patate: 250, verdure: 190, carne: 270, salumi: 280, pesce: 230 };
+const PIZZA_TEGLIA = { bianca: 170, margherita: 200, patate: 250, verdure: 190, carne: 270, salumi: 280, pesce: 230 };
 const PIZZA_PIATTO = { margherita: 720, diavola: 850, quattro_stagioni: 900, capricciosa: 940, verdure: 760, tonno: 820 };
 function pizzaFormat() {
   const el = document.querySelector('#ciboAddForm input[name=pizza_format]:checked:not(:disabled)');
@@ -774,6 +875,9 @@ const CONDIMENTO_KCAL = { pomodoro: 0, verdure: 25, legumi: 70, uova: 90, formag
 function formVal(name, fallback) {
   const el = document.querySelector('#ciboAddForm input[name="' + name + '"]:checked:not(:disabled)');
   return el ? el.value : fallback;
+}
+function drinkLiters() {
+  return formVal('drink_l', '0.4');
 }
 function formCheck(name) {
   const el = document.querySelector('#ciboAddForm input[name="' + name + '"]:not(:disabled)');
@@ -795,6 +899,10 @@ function estimateKcal(f, size, qty) {
   qty = Math.max(1, parseInt(qty || '1', 10));
   let k = Number(f.kcal_portion_m) || 0;
   if (extras.includes('coffee')) return k * qty;
+  if (extras.includes('drink')) {
+    const L = parseFloat(drinkLiters() || '0.4') || 0.4;
+    return Math.max(0, Math.round(k * L * 10) * qty);
+  }
   if (extras.includes('pizza')) {
     if (pizzaFormat() === 'teglia') return (PIZZA_TEGLIA[pizzaTopping()] || 200) * qty;
     return PIZZA_PIATTO[pizzaTopping()] || 720;
@@ -887,7 +995,7 @@ function restKcal() {
   if (con === 'verdure') k += restCourseKcal('Verdure cotte', 'M');
   else if (con === 'patate') k += restCourseKcal('Patate', 'M');
   if (restVal('dolce', '0') === '1') k += restCourseKcal('Dolce ristorante', 'M');
-  k += (parseInt(document.getElementById('restVino').value || '0', 10) || 0) * (Number((foodByName('Vino') || {}).kcal_portion_m) || 125);
+  k += (parseInt(document.getElementById('restVino').value || '0', 10) || 0) * Math.round((Number((foodByName('Vino') || {}).kcal_portion_m) || 85) * 1.5);
   k += (parseInt(document.getElementById('restPane').value || '0', 10) || 0) * (Number((foodByName('Pane') || {}).kcal_portion_m) || 80);
   const el = document.getElementById('restKcalPreview');
   if (el) el.textContent = k + ' kcal stimate';
@@ -907,6 +1015,7 @@ function openRestaurant() {
   document.getElementById('restCard').className = 'sheet-card theme-' + (currentSlot || 'cena');
   document.getElementById('restKicker').textContent = currentSlot === 'pranzo' ? 'Pranzo fuori' : 'Cena fuori';
   document.getElementById('restSheet').classList.add('open');
+  lockPage(true);
   restMode();
 }
 function backToPickRest() {
@@ -938,27 +1047,30 @@ function chooseFood(id) {
   const isTazza = unit === 'tazza';
   const isCheeseBit = f.family === 'latticini' && isPezzi;
   const isCakeBit = f.family === 'dolci' && isPezzi;
+  const isDrink = extras.includes('drink') || (f.family === 'bevande' && !isCoffee && !isAcquaChip(f));
   show('extraCoffee', isCoffee);
   show('extraPizza', isPizza);
   show('extraPizzaTeglia', false);
   show('extraPizzaPiatto', false);
-  show('extraQty', isPezzi || isFetta);
+  show('extraDrink', isDrink);
+  show('extraQty', isPezzi || isFetta || isDrink);
   show('extraPane', extras.includes('con_pane') && !isPane);
-  show('extraSize', !isCoffee && !isPezzi && !isTazza && !isPizza && !isPane);
+  show('extraSize', !isCoffee && !isPezzi && !isTazza && !isPizza && !isPane && !isDrink);
   show('extraCondimento', extras.includes('condimento') && !isPizza);
   show('extraSugo', extras.includes('sugo'));
   show('extraOlio', extras.includes('olio'));
   show('extraCottura', extras.includes('cottura'));
   show('extraFormaggio', extras.includes('sugo') || extras.includes('cottura'));
-  document.getElementById('qtyLabel').textContent = isPane ? 'Quante fette di pane?' : (isFetta ? 'Quante fette?' : (isCheeseBit ? 'Quanti pezzetti?' : ((f.family === 'frutta' || f.family === 'frutta_secca' || isCakeBit) ? 'Quanti pezzi?' : 'Quanti?')));
+  document.getElementById('qtyLabel').textContent = isPane ? 'Quante fette di pane?' : (isFetta ? 'Quante fette?' : (isDrink ? 'Quante di questa misura?' : (isCheeseBit ? 'Quanti pezzetti?' : ((f.family === 'frutta' || f.family === 'frutta_secca' || isCakeBit) ? 'Quanti pezzi?' : 'Quanti?'))));
   document.getElementById('sizeLabel').textContent = isFetta ? 'Fetta' : 'Quanto n’è? Piccolo cambia le kcal.';
   document.getElementById('ciboQty').value = 1;
   document.getElementById('ciboPaneQty').value = 0;
-  document.getElementById('askSub').textContent = isPizza ? 'Teglia a pezzi, o un piatto intero.' : (isPane ? '80 kcal a fetta.' : (isCheeseBit ? 'Un pezzetto ≈ 90 kcal. Tre tipi = tre pezzetti, o tocca Gorgonzola, Asiago, Parmigiano.' : (extras.includes('con_pane') ? 'Aggiungi le fette di pane, se te le sei portate.' : (f.brand ? f.brand : (isCakeBit ? 'Un pezzo di torta, non la torta intera.' : (isPezzi ? 'A pezzo' : 'Porzione variabile'))))));
+  document.getElementById('askSub').textContent = isPizza ? 'Teglia a pezzi, o un piatto intero.' : (isPane ? '80 kcal a fetta.' : (isDrink ? '0,2 bicchiere · 0,4 media/lattina · 0,5 pinta. L’acqua resta sotto.' : (isCheeseBit ? 'Un pezzetto ≈ 90 kcal. Tre tipi = tre pezzetti, o tocca Gorgonzola, Asiago, Parmigiano.' : (extras.includes('con_pane') ? 'Aggiungi le fette di pane, se te le sei portate.' : (f.brand ? f.brand : (isCakeBit ? 'Un pezzo di torta, non la torta intera.' : (isPezzi ? 'A pezzo' : 'Porzione variabile')))))));
   if (isPizza) pizzaMode();
   else refreshAskKcal();
   document.getElementById('pickSheet').classList.remove('open');
   document.getElementById('askSheet').classList.add('open');
+  lockPage(true);
 }
 function chgQty(d) {
   const el = document.getElementById('ciboQty');
@@ -986,5 +1098,21 @@ function filterChips() {
   document.getElementById('searchBox').style.display = '';
   document.getElementById('featuredBox').style.display = 'none';
 }
+(function resumeCibo() {
+  const params = new URLSearchParams(location.search);
+  const pick = params.get('pick');
+  if (pick && SLOT_UI[pick]) {
+    openPick(pick);
+    document.getElementById('pickLead').textContent = 'Aggiunto. Continua con pane o altro, poi Fatto.';
+    params.delete('pick');
+    const q = params.toString();
+    history.replaceState(null, '', location.pathname + (q ? '?' + q : '') + location.hash);
+    return;
+  }
+  const id = (location.hash || '').replace('#', '');
+  if (!id) return;
+  const el = document.getElementById(id);
+  if (el) el.scrollIntoView({ block: 'start' });
+})();
 </script>
 {% endblock %}

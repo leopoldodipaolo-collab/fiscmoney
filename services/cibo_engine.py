@@ -30,6 +30,19 @@ SLOTS = [
 ]
 SLOT_ORDER = [s[0] for s in SLOTS]
 SLOT_META = {k: (label, icon) for k, label, icon in SLOTS}
+# Tre lastre per pasto. Famiglie vicine finiscono nella stessa colonna.
+SLOT_MATRIX = {
+    "colazione": [("bevande", "Caffè"), ("dolci", "Dolci"), ("frutta", "Frutta")],
+    "merenda_am": [("frutta", "Frutta"), ("frutta_secca", "Secca"), ("dolci", "Dolci")],
+    "merenda": [("frutta", "Frutta"), ("dolci", "Dolci"), ("bevande", "Bevande")],
+    "pranzo": [("proteine", "Proteine"), ("carboidrati", "Piatti"), ("verdure", "Contorno")],
+    "cena": [("proteine", "Proteine"), ("carboidrati", "Primo"), ("verdure", "Contorno")],
+}
+SLOT_MATRIX_ALIAS = {
+    "pranzo": {"latticini": "proteine", "pane": "carboidrati"},
+    "cena": {"latticini": "proteine", "pane": "carboidrati"},
+    "colazione": {"latticini": "bevande"},
+}
 
 SIZE_MULT = {"S": 0.70, "M": 1.00, "L": 1.40}
 
@@ -135,9 +148,14 @@ SEED_FOODS = [
     ("Biscotti", "dolci", 45, "colazione", "pezzi", None, "pezzo"),
     ("Cioccolato", "dolci", 55, "merenda", "pezzi", None, "pezzo"),
     ("Acqua", "bevande", 0, "pranzo", None, None, "tazza"),
-    ("Vino", "bevande", 125, "cena", None, None, "tazza"),
-    ("Birra", "bevande", 180, "cena", None, None, "tazza"),
-    ("Spremuta", "frutta", 90, "colazione", None, None, "tazza"),
+    ("Vino", "bevande", 85, "cena", "drink", None, "tazza"),
+    ("Birra", "bevande", 40, "cena", "drink", None, "tazza"),
+    ("Coca-Cola", "bevande", 42, "cena", "drink", None, "tazza"),
+    ("Coca-Cola Zero", "bevande", 1, "cena", "drink", None, "tazza"),
+    ("Fanta", "bevande", 39, "cena", "drink", None, "tazza"),
+    ("Spritz", "bevande", 110, "cena", "drink", None, "tazza"),
+    ("Prosecco", "bevande", 70, "cena", "drink", None, "tazza"),
+    ("Spremuta", "frutta", 45, "colazione", "drink", None, "tazza"),
     ("Ristorante", "ristorante", 0, "cena", "ristorante", None, "porzione", "ristorante"),
     ("Antipasto affettati", "proteine", 280, "cena", None, None, "porzione", "ristorante"),
     ("Antipasto pesce", "proteine", 220, "cena", None, None, "porzione", "ristorante"),
@@ -147,8 +165,11 @@ SEED_FOODS = [
 ]
 
 COFFEE_KCAL = {"corto": 3, "medio": 5, "lungo": 8, "macchiato": 18}
+# kcal_portion_m delle bevande = kcal per 100 ml. Misure: 0.2 / 0.4 / 0.5 L.
+DRINK_LITERS = {"0.2": 0.2, "0.4": 0.4, "0.5": 0.5, "ristorante": 0.15}
 
 PIZZA_LABELS = {
+    "bianca": "Bianca",
     "margherita": "Margherita",
     "patate": "Patate",
     "verdure": "Verdure",
@@ -161,6 +182,7 @@ PIZZA_LABELS = {
     "tonno": "Tonno",
 }
 PIZZA_TEGLIA_KCAL = {
+    "bianca": 170,
     "margherita": 200,
     "patate": 250,
     "verdure": 190,
@@ -446,6 +468,9 @@ def calc_kcal(
     qty = max(1, int(qty or 1))
     if "coffee" in kinds:
         return COFFEE_KCAL.get(extra_note or "medio", 5) * qty
+    if "drink" in kinds:
+        liters = DRINK_LITERS.get(str(extra_note or "0.4"), 0.4)
+        return max(0, int(round(int(base_m) * liters * 10)) * qty)
     if "pizza" in kinds:
         if extra_note == "teglia":
             return PIZZA_TEGLIA_KCAL.get(condimento or "margherita", 200) * qty
@@ -880,6 +905,98 @@ def copy_yesterday(user_id: int, meal_date: str) -> int:
         conn.close()
 
 
+def _dish_hint(it: dict) -> str:
+    note = it.get("extra_note") or ""
+    skip_note = note in ("ristorante", "secondo", "menu") or "primo" in note
+    bits = []
+    if note == "teglia":
+        bits.append("teglia")
+    elif note == "piatto":
+        bits.append("piatto")
+    elif note in ("0.2", "0.4", "0.5"):
+        bits.append(note.replace(".", ",") + " L")
+    elif note in ("corto", "medio", "lungo", "macchiato"):
+        bits.append(note)
+    elif note and not skip_note:
+        bits.append(note)
+    if it.get("unit") == "fetta":
+        bits.append(f"{it.get('qty') or 1} fette")
+    label = (it.get("condimento_label") or "").strip()
+    name = (it.get("name") or "").lower()
+    if label and label.lower() not in name:
+        bits.append(label)
+    sugo = it.get("extra_sugo")
+    if sugo and sugo != "normale":
+        bits.append(f"sugo {sugo}")
+    if it.get("extra_cottura") == "padella":
+        bits.append("padella")
+    if it.get("size") == "S":
+        bits.append("piccolo")
+    return " · ".join(bits)
+
+
+def _group_cells(items: list[dict]) -> list[dict]:
+    grouped: dict[tuple, dict] = {}
+    for it in items:
+        key = (
+            it.get("name"),
+            it.get("brand"),
+            it.get("extra_note"),
+            it.get("condimento"),
+            it.get("size"),
+            it.get("unit"),
+        )
+        if key not in grouped:
+            grouped[key] = {
+                "id": it["id"],
+                "name": it.get("name") or "",
+                "brand": it.get("brand"),
+                "hint": _dish_hint(it),
+                "kcal": int(it.get("kcal") or 0),
+                "qty": int(it.get("qty") or 1),
+                "unit": it.get("unit"),
+            }
+        else:
+            grouped[key]["kcal"] += int(it.get("kcal") or 0)
+            grouped[key]["qty"] += int(it.get("qty") or 1)
+    return list(grouped.values())
+
+
+def _meal_matrix(slot: str, dishes: list[dict]) -> list[dict] | None:
+    cols = SLOT_MATRIX.get(slot)
+    if not cols or not dishes:
+        return None
+    aliases = SLOT_MATRIX_ALIAS.get(slot, {})
+    buckets: dict[str, list] = defaultdict(list)
+    drinks: list[dict] = []
+    other: list[dict] = []
+    known = {fam for fam, _ in cols}
+    for it in dishes:
+        fam = aliases.get(it.get("family") or "", it.get("family") or "altro")
+        if fam in known:
+            buckets[fam].append(it)
+        elif fam == "bevande":
+            drinks.append(it)
+        else:
+            other.append(it)
+    matrix = [
+        {"family": fam, "label": title, "wide": False, "cells": _group_cells(buckets.get(fam, []))}
+        for fam, title in cols
+    ]
+    if drinks:
+        matrix.append({"family": "altro", "label": "Bevande", "wide": True, "cells": _group_cells(drinks)})
+    if other:
+        matrix.append({"family": "altro", "label": "Altro", "wide": True, "cells": _group_cells(other)})
+    cells_all = [c for col in matrix for c in col["cells"]]
+    if len(cells_all) >= 2:
+        top = max(c["kcal"] for c in cells_all)
+        tied = [c for c in cells_all if c["kcal"] == top]
+        if top > 0 and len(tied) < len(cells_all):
+            for c in tied:
+                c["hot"] = True
+    return matrix
+
+
 def day_log(user_id: int, meal_date: str) -> dict:
     init_cibo_db()
     conn = get_cibo_conn()
@@ -905,6 +1022,8 @@ def day_log(user_id: int, meal_date: str) -> dict:
             meals[r["slot"]]["dishes"].append(item)
             meals[r["slot"]]["kcal"] += r["kcal"]
             total += r["kcal"]
+        for meal in meals.values():
+            meal["matrix"] = _meal_matrix(meal["key"], meal["dishes"])
         foods = list_foods(conn)
         frequent = frequent_foods(conn, user_id)
         by_family: dict[str, list] = defaultdict(list)
@@ -922,11 +1041,25 @@ def day_log(user_id: int, meal_date: str) -> dict:
         ).fetchall()
         drinks = []
         drink_ml = 0
+        grouped_drinks: dict[str, dict] = {}
         for d in drink_rows:
             item = dict(d)
             item["label"] = DRINK_KINDS.get(d["kind"], (d["kind"], d["ml"]))[0]
             drinks.append(item)
             drink_ml += d["ml"]
+            g = grouped_drinks.get(d["kind"])
+            if not g:
+                grouped_drinks[d["kind"]] = {
+                    "id": d["id"],
+                    "kind": d["kind"],
+                    "label": item["label"],
+                    "qty": int(d["qty"] or 1),
+                    "ml": int(d["ml"] or 0),
+                }
+            else:
+                g["qty"] += int(d["qty"] or 1)
+                g["ml"] += int(d["ml"] or 0)
+                g["id"] = d["id"]
         act = conn.execute(
             """SELECT active_kcal, resting_kcal FROM activity_days
                WHERE user_id = ? AND activity_date = ?""",
@@ -954,6 +1087,7 @@ def day_log(user_id: int, meal_date: str) -> dict:
             "branded": branded,
             "family_labels": FAMILY_LABELS,
             "drinks": drinks,
+            "drink_groups": list(grouped_drinks.values()),
             "drink_ml": drink_ml,
             "drink_target": DRINK_TARGET_ML,
             "drink_kinds": [
