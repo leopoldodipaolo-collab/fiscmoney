@@ -91,15 +91,35 @@
     </div>
 
     {% if cashflow and cashflow.hero_spend_chips %}
+    {% set tape_secs = [cashflow.hero_spend_chips|length * 4, 22]|max %}
+    {% set tape_pad = 2 if cashflow.hero_spend_chips|length < 8 else 1 %}
     <div class="hero-spend-tape" aria-label="Categorie di spesa del mese">
-        <span class="hero-spend-kicker">Questo mese</span>
-        {% for chip in cashflow.hero_spend_chips %}
-        <a href="{{ chip.href }}" class="hero-spend-chip {{ chip.direction }}" title="{{ chip.full_name }} · {{ chip.amount|eur }}">
-            <i style="background: {{ chip.color }}"></i>
-            <span class="hero-spend-name">{{ chip.name }}</span>
-            <span class="hero-spend-tick">{{ chip.ticker }}</span>
-        </a>
-        {% endfor %}
+        <div class="hero-spend-rail">
+            <span class="hero-spend-kicker"><span class="hero-spend-live" aria-hidden="true"></span> Questo mese</span>
+            <div class="hero-spend-viewport">
+                <div class="hero-spend-track" style="animation-duration: {{ tape_secs }}s;">
+                    {% for loop_i in range(2) %}
+                    <div class="hero-spend-set"{% if loop_i > 0 %} aria-hidden="true"{% endif %}>
+                        {% for _pad in range(tape_pad) %}
+                        {% for chip in cashflow.hero_spend_chips %}
+                        <a href="{{ chip.href }}" class="hero-spend-chip {{ chip.direction }}"
+                           style="--chip: {{ chip.color }}; --i: {{ loop.index0 }}"
+                           title="{{ chip.full_name }} · {{ chip.amount|eur }}"
+                           {% if loop_i > 0 %}tabindex="-1"{% endif %}>
+                            <i></i>
+                            <span class="hero-spend-name">{{ chip.name }}</span>
+                            <span class="hero-spend-tick">
+                                <span class="hero-spend-arrow" aria-hidden="true"></span>{{ chip.ticker }}
+                            </span>
+                            <span class="hero-spend-spark" aria-hidden="true"></span>
+                        </a>
+                        {% endfor %}
+                        {% endfor %}
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
     </div>
     {% endif %}
 
@@ -311,31 +331,150 @@
 }
 .hero-spend-tape {
     position: relative; z-index: 1;
-    display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
-    margin-top: 12px; padding-top: 12px;
+    margin-top: 14px; padding-top: 14px;
     border-top: 1px solid rgba(255,255,255,0.06);
 }
+.hero-spend-rail {
+    position: relative;
+    display: flex; align-items: stretch;
+    overflow: hidden;
+    border-radius: 16px;
+    background:
+        linear-gradient(180deg, rgba(8, 47, 73, 0.35), rgba(2, 6, 23, 0.55)),
+        repeating-linear-gradient(90deg, rgba(56,189,248,0.04) 0 1px, transparent 1px 28px);
+    border: 1px solid rgba(56, 189, 248, 0.22);
+    box-shadow:
+        inset 0 1px 0 rgba(255,255,255,0.08),
+        0 0 28px rgba(56, 189, 248, 0.12);
+}
+.hero-spend-rail::before,
+.hero-spend-rail::after {
+    content: "";
+    position: absolute; top: 0; bottom: 0; width: 42px; z-index: 3;
+    pointer-events: none;
+}
+.hero-spend-rail::before {
+    left: 0;
+    background: linear-gradient(90deg, rgba(2,6,23,0.95), transparent);
+}
+.hero-spend-rail::after {
+    right: 0;
+    background: linear-gradient(270deg, rgba(2,6,23,0.95), transparent);
+}
+.hero-spend-rail::after {
+    box-shadow: inset -40px 0 24px -16px rgba(2,6,23,0.7);
+}
 .hero-spend-kicker {
-    font-size: 0.62rem; font-weight: 800; color: #64748b;
-    text-transform: uppercase; letter-spacing: 0.1em; margin-right: 4px;
+    position: relative; z-index: 4;
+    flex-shrink: 0;
+    display: inline-flex; align-items: center; gap: 7px;
+    padding: 0 12px 0 14px;
+    font-size: 0.62rem; font-weight: 800; color: #7dd3fc;
+    text-transform: uppercase; letter-spacing: 0.14em;
+    background: linear-gradient(90deg, rgba(8,47,73,0.95), rgba(8,47,73,0.2));
+    border-right: 1px solid rgba(56,189,248,0.18);
+    white-space: nowrap;
+}
+.hero-spend-live {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: #22d3ee;
+    box-shadow: 0 0 0 0 rgba(34, 211, 238, 0.7);
+    animation: spendLive 1.6s ease-out infinite;
+}
+@keyframes spendLive {
+    0% { box-shadow: 0 0 0 0 rgba(34, 211, 238, 0.55); }
+    70% { box-shadow: 0 0 0 8px rgba(34, 211, 238, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(34, 211, 238, 0); }
+}
+.hero-spend-viewport {
+    flex: 1; min-width: 0; overflow: hidden;
+    mask-image: linear-gradient(90deg, transparent, #000 18px, #000 calc(100% - 28px), transparent);
+}
+.hero-spend-track {
+    display: flex; width: max-content; align-items: center;
+    animation: spendMarquee 28s linear infinite;
+    will-change: transform;
+}
+.hero-spend-tape:hover .hero-spend-track { animation-play-state: paused; }
+@keyframes spendMarquee {
+    from { transform: translateX(0); }
+    to { transform: translateX(-50%); }
+}
+.hero-spend-set {
+    display: flex; align-items: center; gap: 8px;
+    padding: 9px 10px 9px 8px; flex-shrink: 0;
 }
 .hero-spend-chip {
-    display: inline-flex; align-items: center; gap: 5px;
+    position: relative;
+    display: inline-flex; align-items: center; gap: 6px;
+    overflow: hidden;
     text-decoration: none;
-    background: rgba(2,6,23,0.45);
-    border: 1px solid rgba(255,255,255,0.08);
-    border-radius: 999px; padding: 4px 9px 4px 7px;
-    font-size: 0.72rem; font-weight: 700; color: #cbd5e1;
+    background: rgba(2,6,23,0.62);
+    border: 1px solid color-mix(in srgb, var(--chip, #38bdf8) 45%, transparent);
+    border-radius: 999px;
+    padding: 6px 11px 6px 9px;
+    font-size: 0.74rem; font-weight: 700; color: #e2e8f0;
+    box-shadow: 0 0 14px color-mix(in srgb, var(--chip, #38bdf8) 18%, transparent);
+    animation: spendChipIn 0.55s ease both;
+    animation-delay: calc(var(--i, 0) * 70ms);
+    white-space: nowrap;
 }
-.hero-spend-chip:hover { border-color: rgba(125,211,252,0.35); color: #fff; }
+.hero-spend-chip:hover {
+    color: #fff;
+    transform: translateY(-1px);
+    border-color: color-mix(in srgb, var(--chip, #38bdf8) 80%, #fff);
+    box-shadow: 0 0 22px color-mix(in srgb, var(--chip, #38bdf8) 40%, transparent);
+}
 .hero-spend-chip i {
-    width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; display: block;
+    width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; display: block;
+    background: var(--chip, #38bdf8);
+    box-shadow: 0 0 8px var(--chip, #38bdf8);
 }
-.hero-spend-name { font-weight: 750; }
-.hero-spend-tick { font-variant-numeric: tabular-nums; font-weight: 800; }
-.hero-spend-chip.up .hero-spend-tick { color: #f87171; }
+.hero-spend-name { font-weight: 800; letter-spacing: 0.01em; }
+.hero-spend-tick {
+    display: inline-flex; align-items: center; gap: 3px;
+    font-variant-numeric: tabular-nums; font-weight: 900;
+}
+.hero-spend-arrow {
+    width: 0; height: 0; border-left: 3.5px solid transparent; border-right: 3.5px solid transparent;
+}
+.hero-spend-chip.up {
+    background: linear-gradient(180deg, rgba(244,63,94,0.18), rgba(2,6,23,0.55));
+}
+.hero-spend-chip.up .hero-spend-tick { color: #fb7185; }
+.hero-spend-chip.up .hero-spend-arrow {
+    border-bottom: 5px solid #fb7185; margin-bottom: 1px;
+}
+.hero-spend-chip.down {
+    background: linear-gradient(180deg, rgba(16,185,129,0.16), rgba(2,6,23,0.55));
+}
 .hero-spend-chip.down .hero-spend-tick { color: #34d399; }
+.hero-spend-chip.down .hero-spend-arrow {
+    border-top: 5px solid #34d399; margin-top: 1px;
+}
 .hero-spend-chip.flat .hero-spend-tick { color: #94a3b8; }
+.hero-spend-chip.flat .hero-spend-arrow {
+    width: 7px; height: 2px; border: 0; background: #64748b; border-radius: 2px;
+}
+.hero-spend-spark {
+    position: absolute; inset: 0;
+    background: linear-gradient(105deg, transparent 30%, rgba(255,255,255,0.18) 48%, transparent 62%);
+    transform: translateX(-120%);
+    pointer-events: none;
+}
+.hero-spend-chip:hover .hero-spend-spark { animation: spendSpark 0.7s ease; }
+@keyframes spendSpark {
+    to { transform: translateX(120%); }
+}
+@keyframes spendChipIn {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+    .hero-spend-track { animation: none; flex-wrap: wrap; width: auto; }
+    .hero-spend-set:nth-child(n+2) { display: none; }
+    .hero-spend-live, .hero-spend-chip { animation: none; }
+}
 .hero-wow .pill-label {
     font-size: 0.68rem; color: #94a3b8; font-weight: 800;
     text-transform: uppercase; letter-spacing: 0.12em; margin-right: 2px;
@@ -717,6 +856,62 @@
     color: #64748b;
     text-decoration: none;
 }
+.glance-tools {
+    position: relative;
+    z-index: 1;
+    margin-top: 12px;
+}
+.glance-tools-toggle {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 14px;
+    border-radius: 14px;
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    background: rgba(2, 6, 23, 0.45);
+    color: #e2e8f0;
+    cursor: pointer;
+    text-align: left;
+}
+.glance-tools-toggle:hover {
+    border-color: rgba(125, 211, 252, 0.4);
+    background: rgba(8, 47, 73, 0.35);
+}
+.glance-tools-kicker {
+    display: block;
+    font-size: 0.62rem;
+    font-weight: 800;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: #64748b;
+    margin-bottom: 2px;
+}
+.glance-tools-toggle strong {
+    font-size: 0.88rem;
+    font-weight: 700;
+    color: #cbd5e1;
+}
+.glance-tools-chevron {
+    flex-shrink: 0;
+    font-size: 0.72rem;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: #67e8f9;
+    background: rgba(56, 189, 248, 0.12);
+    border: 1px solid rgba(56, 189, 248, 0.28);
+    border-radius: 999px;
+    padding: 4px 10px;
+}
+.glance-tools-toggle[aria-expanded="true"] .glance-tools-chevron {
+    color: #94a3b8;
+    background: rgba(148, 163, 184, 0.1);
+    border-color: rgba(148, 163, 184, 0.25);
+}
+.glance-tools-body[hidden] { display: none; }
+.glance-tools-body .glance-duo { margin-top: 10px; }
 .glance-sim {
     position: relative;
     z-index: 1;

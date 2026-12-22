@@ -87,6 +87,16 @@
         </div>
     </div>
 
+    <div class="glance-tools" id="glanceTools">
+        <button type="button" class="glance-tools-toggle" id="glanceToolsToggle"
+                aria-expanded="false" aria-controls="glanceToolsBody" onclick="toggleGlanceTools()">
+            <span class="glance-tools-toggle-copy">
+                <span class="glance-tools-kicker">Strumenti</span>
+                <strong>Budget, risparmio e shock</strong>
+            </span>
+            <span class="glance-tools-chevron" aria-hidden="true">Apri</span>
+        </button>
+        <div class="glance-tools-body" id="glanceToolsBody" hidden>
     {% if smart_budget %}
     {% set bud_circ = 213.63 %}
     {% set bud_pct = [smart_budget.overall_pct, 100]|min %}
@@ -164,8 +174,27 @@
         </div>
         <div class="glance-sim-stage idle" id="glanceSimVerdict"></div>
     </div>
+        </div>
+    </div>
 </div>
 <script>
+function toggleGlanceTools() {
+    var body = document.getElementById('glanceToolsBody');
+    var btn = document.getElementById('glanceToolsToggle');
+    var chev = btn ? btn.querySelector('.glance-tools-chevron') : null;
+    if (!body || !btn) return;
+    var open = body.hasAttribute('hidden');
+    if (open) {
+        body.removeAttribute('hidden');
+        btn.setAttribute('aria-expanded', 'true');
+        if (chev) chev.textContent = 'Chiudi';
+        if (typeof runGlanceSim === 'function') runGlanceSim();
+    } else {
+        body.setAttribute('hidden', '');
+        btn.setAttribute('aria-expanded', 'false');
+        if (chev) chev.textContent = 'Apri';
+    }
+}
 function glanceSimEur(v) {
     return '€ ' + Number(v || 0).toLocaleString('it-IT', {minimumFractionDigits: 2, maximumFractionDigits: 2});
 }
@@ -231,6 +260,5 @@ function runGlanceSim() {
         '</div>' +
         '<div class="glance-shock-legend"><span>Budget ' + glanceSimEur(budget) + '</span><span>Extra ' + glanceSimEur(extra) + '</span><span>Resta ' + glanceSimEur(left) + '</span></div>';
 }
-if (document.getElementById('glanceSimAmt')) runGlanceSim();
 </script>
 </div> <!-- /#dashTabContent_glance -->
