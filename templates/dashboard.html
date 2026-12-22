@@ -1757,6 +1757,7 @@
                                 <span class="inv-holder-pill {{ o.holder }} sm">{{ o.holder_label }}</span>
                                 <span>{{ o.date_label }}</span>
                                 <span>Buy {{ o.shares_label }} @ € {{ "%.2f"|format(o.price) }}</span>
+                                <button type="button" class="inv-order-del" onclick="deleteInvestmentOrder({{ o.id }})" title="Rimuovi questa esecuzione">✕</button>
                             </li>
                             {% endfor %}
                         </ul>
@@ -2560,6 +2561,22 @@ function openInvestmentModal() {
 
 function closeInvestmentModal() {
     document.getElementById('investmentModal').classList.remove('open');
+}
+
+async function deleteInvestmentOrder(orderId) {
+    if (!orderId) return;
+    if (!window.confirm('Rimuovere questa esecuzione dal portafoglio?')) return;
+    try {
+        const resp = await fetch('/api/investments/delete/' + orderId, { method: 'POST' });
+        const res = await resp.json();
+        if (res.success) {
+            window.location.reload();
+        } else {
+            alert(res.error || 'Impossibile rimuovere l\'esecuzione');
+        }
+    } catch (err) {
+        alert('Errore di rete');
+    }
 }
 
 function filterEtfHolder(who, btn) {
@@ -3983,6 +4000,11 @@ if (document.readyState === 'loading') {
 .inv-orders summary { cursor: pointer; color: #67e8f9; font-weight: 700; }
 .inv-orders ul { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .inv-orders li { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.inv-order-del {
+    margin-left: auto; background: transparent; border: none; color: #64748b;
+    cursor: pointer; font-size: 0.85rem; padding: 0 4px;
+}
+.inv-order-del:hover { color: #f87171; }
 .inv-owner-pick {
     margin-bottom: 12px; background: rgba(255,255,255,0.03);
     border: 1px solid rgba(255,255,255,0.08); border-radius: 10px; padding: 10px 12px;

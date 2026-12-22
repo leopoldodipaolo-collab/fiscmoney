@@ -140,6 +140,51 @@ def dedupe_etf_lots(workspace_id, cursor=None):
             seen[key] = r["id"]
     if removed:
         conn.commit()
+
+    # Stesso giorno di un'esecuzione reale: toglie l'assegnazione stimata
+    # (prezzo default 167 €, quote quasi uguali) tipo Buy 47 @ 167 il 13/10
+    # accanto alle 46 VWCE vere di Luciano @ 173,50.
+    lots = cursor.execute(
+        """
+        SELECT id, isin, date, shares, price, holder, notes
+        FROM investments WHERE workspace_id = ?
+        """,
+        (workspace_id,),
+    ).fetchall()
+    by_day = {}
+    for lot in lots:
+        key = ((lot["isin"] or "").upper().strip(), str(lot["date"] or "")[:10])
+        by_day.setdefault(key, []).append(dict(lot))
+    phantom_ids = set()
+    for group in by_day.values():
+        if len(group) < 2:
+            continue
+        for candidate in group:
+            price = float(candidate["price"] or 0)
+            shares = float(candidate["shares"] or 0)
+            notes = candidate.get("notes") or ""
+            estimated = abs(price - 167.0) <= 0.05 or "Allocazione bonifico" in notes
+            if not estimated:
+                continue
+            for other in group:
+                if other["id"] == candidate["id"]:
+                    continue
+                o_price = float(other["price"] or 0)
+                o_shares = float(other["shares"] or 0)
+                if abs(o_price - 167.0) <= 0.05:
+                    continue
+                if abs(shares - o_shares) <= 2:
+                    phantom_ids.add(candidate["id"])
+                    break
+    for pid in phantom_ids:
+        cursor.execute(
+            "DELETE FROM investments WHERE workspace_id = ? AND id = ?",
+            (workspace_id, pid),
+        )
+        removed += 1
+    if phantom_ids:
+        conn.commit()
+
     if should_close:
         conn.close()
     return removed
