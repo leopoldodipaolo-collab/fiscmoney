@@ -89,11 +89,20 @@ def _empty_holder_bucket(holder_id):
         "pmc": 0.0,
         "orders_count": 0,
         "shares_label": "0",
+        "ticker_shares": {},
+        "mix_label": "",
     }
 
 
-def seed_family_etf_lots(workspace_id, cursor=None):
-    """Align Directa lots for Leopoldo / Luciano on family workspaces."""
+def _ensure_holder_column(cursor, conn):
+    inv_cols = [col[1] for col in cursor.execute("PRAGMA table_info(investments)").fetchall()]
+    if "holder" not in inv_cols:
+        cursor.execute("ALTER TABLE investments ADD COLUMN holder TEXT DEFAULT 'leopoldo'")
+        conn.commit()
+
+
+def dedupe_etf_lots(workspace_id, cursor=None):
+    """Drop exact duplicate buys (same ISIN, day, shares, holder)."""
     should_close = False
     if cursor is None:
         conn = get_db_connection()
@@ -102,129 +111,38 @@ def seed_family_etf_lots(workspace_id, cursor=None):
     else:
         conn = cursor.connection
 
-    inv_cols = [col[1] for col in cursor.execute("PRAGMA table_info(investments)").fetchall()]
-    if "holder" not in inv_cols:
-        cursor.execute("ALTER TABLE investments ADD COLUMN holder TEXT DEFAULT 'leopoldo'")
-        conn.commit()
-
-    ws = cursor.execute(
-        "SELECT name FROM workspaces WHERE id = ?",
+    _ensure_holder_column(cursor, conn)
+    rows = cursor.execute(
+        """
+        SELECT id, isin, date, shares, holder
+        FROM investments
+        WHERE workspace_id = ?
+        ORDER BY id
+        """,
         (workspace_id,),
-    ).fetchone()
-    ws_name = ((ws["name"] if ws else "") or "").lower()
-    if "admin" in ws_name or "leopoldo" not in ws_name:
-        if should_close:
-            conn.close()
-        return
-
-    lots = [
-        {
-            "isin": "IE00BK5BQT80",
-            "ticker": "VWCE",
-            "name": "Vanguard FTSE All-World UCITS ETF (Acc)",
-            "date": "2026-09-11",
-            "shares": 5.0,
-            "price": 166.45,
-            "holder": "leopoldo",
-            "notes": "Directa Buy 11/09/2026",
-        },
-        {
-            "isin": "IE00BK5BQT80",
-            "ticker": "VWCE",
-            "name": "Vanguard FTSE All-World UCITS ETF (Acc)",
-            "date": "2026-10-13",
-            "shares": 46.0,
-            "price": 173.50,
-            "holder": "luciano",
-            "notes": "Directa Buy 13/10/2026 — Luciano",
-        },
-        {
-            "isin": "IE00BMC38736",
-            "ticker": "SMH",
-            "name": "VanEck Semiconductor UCITS ETF",
-            "date": "2026-09-11",
-            "shares": 1.0,
-            "price": 92.00,
-            "holder": "leopoldo",
-            "notes": "Directa Buy 11/09/2026",
-        },
-        {
-            "isin": "IE00BMC38736",
-            "ticker": "SMH",
-            "name": "VanEck Semiconductor UCITS ETF",
-            "date": "2026-11-03",
-            "shares": 1.0,
-            "price": 85.50,
-            "holder": "leopoldo",
-            "notes": "Directa Buy 03/11/2026",
-        },
-    ]
-
-    for lot in lots:
-        invested = round(lot["shares"] * lot["price"], 2)
-        existing = cursor.execute(
-            """
-            SELECT id FROM investments
-            WHERE workspace_id = ? AND upper(isin) = ? AND date = ? AND shares = ?
-            LIMIT 1
-            """,
-            (workspace_id, lot["isin"], lot["date"], lot["shares"]),
-        ).fetchone()
-        if not existing and lot["isin"] == "IE00BK5BQT80" and lot["shares"] == 5:
-            existing = cursor.execute(
-                """
-                SELECT id FROM investments
-                WHERE workspace_id = ? AND upper(isin) = ? AND shares = 5
-                  AND date <> ?
-                LIMIT 1
-                """,
-                (workspace_id, lot["isin"], lot["date"]),
-            ).fetchone()
-        if existing:
+    ).fetchall()
+    seen = {}
+    removed = 0
+    for r in rows:
+        key = (
+            (r["isin"] or "").upper().strip(),
+            str(r["date"] or "")[:10],
+            round(float(r["shares"] or 0), 4),
+            normalize_holder(r["holder"]),
+        )
+        if key in seen:
             cursor.execute(
-                """
-                UPDATE investments
-                SET ticker=?, name=?, broker='Directa', date=?, price=?,
-                    total_invested=?, fees=0, holder=?, notes=?
-                WHERE id=? AND workspace_id=?
-                """,
-                (
-                    lot["ticker"],
-                    lot["name"],
-                    lot["date"],
-                    lot["price"],
-                    invested,
-                    lot["holder"],
-                    lot["notes"],
-                    existing["id"],
-                    workspace_id,
-                ),
+                "DELETE FROM investments WHERE workspace_id = ? AND id = ?",
+                (workspace_id, r["id"]),
             )
+            removed += 1
         else:
-            cursor.execute(
-                """
-                INSERT INTO investments (
-                    workspace_id, profile_id, transaction_id, isin, ticker, name,
-                    broker, date, shares, price, total_invested, fees, notes, holder
-                ) VALUES (?, NULL, NULL, ?, ?, ?, 'Directa', ?, ?, ?, ?, 0, ?, ?)
-                """,
-                (
-                    workspace_id,
-                    lot["isin"],
-                    lot["ticker"],
-                    lot["name"],
-                    lot["date"],
-                    lot["shares"],
-                    lot["price"],
-                    invested,
-                    lot["notes"],
-                    lot["holder"],
-                ),
-            )
-
-    conn.commit()
+            seen[key] = r["id"]
+    if removed:
+        conn.commit()
     if should_close:
         conn.close()
+    return removed
 
 
 def get_portfolio_summary(workspace_id, profile_id=None):
@@ -234,7 +152,8 @@ def get_portfolio_summary(workspace_id, profile_id=None):
     """
     conn = get_db_connection()
     cursor = conn.cursor()
-    seed_family_etf_lots(workspace_id, cursor)
+    _ensure_holder_column(cursor, conn)
+    dedupe_etf_lots(workspace_id, cursor)
 
     rows = cursor.execute(
         """
@@ -274,9 +193,11 @@ def get_portfolio_summary(workspace_id, profile_id=None):
 
         total_capital_invested += invested
         total_fees_paid += fees
+        ticker = (row_dict.get("ticker") or POPULAR_INSTRUMENTS.get(isin, {}).get("ticker") or isin[:6]).upper()
         by_holder[hid]["total_shares"] += shares
         by_holder[hid]["total_invested"] += invested
         by_holder[hid]["orders_count"] += 1
+        by_holder[hid]["ticker_shares"][ticker] = by_holder[hid]["ticker_shares"].get(ticker, 0.0) + shares
 
         if isin not in instruments_map:
             meta = POPULAR_INSTRUMENTS.get(isin, {})
@@ -330,6 +251,7 @@ def get_portfolio_summary(workspace_id, profile_id=None):
                 holder_rows.append(hh)
         inst["holder_rows"] = holder_rows
         inst["holder_ids"] = " ".join(h["id"] for h in holder_rows)
+        inst["split_label"] = " + ".join(f"{h['shares_label']} {h['label']}" for h in holder_rows)
         instruments_list.append(inst)
 
     instruments_list.sort(key=lambda x: x["total_invested"], reverse=True)
@@ -342,7 +264,12 @@ def get_portfolio_summary(workspace_id, profile_id=None):
         hh["total_invested"] = round(hh["total_invested"], 2)
         hh["total_shares"] = round(hh["total_shares"], 4)
         hh["shares_label"] = _shares_label(hh["total_shares"])
-        holder_list.append(hh)
+        mix = []
+        for tkr, qty in sorted(hh["ticker_shares"].items(), key=lambda x: (-x[1], x[0])):
+            mix.append(f"{_shares_label(qty)} {tkr}")
+        hh["mix_label"] = " + ".join(mix)
+        if hh["orders_count"] > 0:
+            holder_list.append(hh)
 
     pending_broker_deposits = find_recent_unlinked_broker_deposits(workspace_id, cursor)
     conn.close()
@@ -455,9 +382,7 @@ def record_investment_order(workspace_id, profile_id, data):
 
     notes = data.get('notes') or ''
     holder = normalize_holder(data.get('holder'))
-    inv_cols = [col[1] for col in cursor.execute("PRAGMA table_info(investments)").fetchall()]
-    if "holder" not in inv_cols:
-        cursor.execute("ALTER TABLE investments ADD COLUMN holder TEXT DEFAULT 'leopoldo'")
+    _ensure_holder_column(cursor, conn)
 
     cursor.execute("""
         INSERT INTO investments (

@@ -1644,7 +1644,7 @@
                     Portafoglio ETF
                     <span class="radar-chip green">Directa</span>
                 </h3>
-                <p class="inv-wow-sub">Quote di Leopoldo e di Luciano · capitale versato e PMC</p>
+                <p class="inv-wow-sub">Un solo totale di famiglia, spezzato tra te e Luciano — non si somma due volte</p>
             </div>
         </div>
         <button type="button" onclick="openInvestmentModal()" class="inv-btn-green">➕ Registra Acquisto ETF</button>
@@ -1677,7 +1677,7 @@
             <div class="privacy-mask radar-kpi-val green" title="Passa sopra per sbirciare">
                 {{ portfolio_summary.total_capital_invested|eur if portfolio_summary else '€ 0,00' }}
             </div>
-            <span class="inv-kpi-hint">{{ portfolio_summary.total_orders_count if portfolio_summary else 0 }} acquisti registrati</span>
+            <span class="inv-kpi-hint">{{ portfolio_summary.total_orders_count if portfolio_summary else 0 }} acquisti · già include Leopoldo + Luciano</span>
         </div>
         <div class="inv-kpi etf">
             <span class="radar-kpi-lbl">📊 ETF / strumenti PAC</span>
@@ -1700,7 +1700,7 @@
                 <span class="inv-holder-hint">{{ 'Tu' if h.id == 'leopoldo' else 'Figlio' }}</span>
             </div>
             <div class="privacy-mask inv-holder-amt">{{ h.total_invested|eur }}</div>
-            <span class="inv-kpi-hint">{{ h.shares_label }} quote · {{ h.orders_count }} acquisti</span>
+            <span class="inv-kpi-hint">{{ h.mix_label or (h.shares_label ~ ' quote') }} · {{ h.orders_count }} acquisti</span>
         </div>
         {% endfor %}
     </div>
@@ -1728,9 +1728,9 @@
                         <span class="badge-tag" style="background: rgba(255,255,255,0.06); color: #cbd5e1; font-size: 0.65rem;">Broker: {{ inst.broker }}</span>
                     </div>
                     <div style="font-size: 0.74rem; color: #94a3b8; margin-top: 3px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
-                        <span>📦 <strong>{{ inst.shares_label }}</strong> quote in famiglia</span>
+                        <span>📦 Insieme <strong>{{ inst.shares_label }}</strong> quote{% if inst.split_label %} ({{ inst.split_label }}){% endif %}</span>
                         <span>•</span>
-                        <span>🎯 PMC famiglia: <strong>€ {{ "%.2f"|format(inst.pmc) }}</strong></span>
+                        <span>🎯 PMC: <strong>€ {{ "%.2f"|format(inst.pmc) }}</strong></span>
                         {% if inst.last_date_label %}
                         <span>•</span>
                         <span>📅 Ultimo: {{ inst.last_date_label }}</span>
