@@ -1726,6 +1726,9 @@
                         <span class="badge-tag" style="background: rgba(56, 189, 248, 0.15); color: #38bdf8; font-size: 0.68rem; font-weight: 700;">{{ inst.ticker }}</span>
                         <span style="font-family: monospace; font-size: 0.72rem; color: var(--text-muted);">{{ inst.isin }}</span>
                         <span class="badge-tag" style="background: rgba(255,255,255,0.06); color: #cbd5e1; font-size: 0.65rem;">Broker: {{ inst.broker }}</span>
+                        {% if inst.currency and inst.currency != 'EUR' %}
+                        <span class="badge-tag" style="background: rgba(250,204,21,0.15); color: #fde047; font-size: 0.65rem;">{{ inst.currency }}</span>
+                        {% endif %}
                     </div>
                     <div style="font-size: 0.74rem; color: #94a3b8; margin-top: 3px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
                         <span>📦 Insieme <strong>{{ inst.shares_label }}</strong> quote{% if inst.split_label %} ({{ inst.split_label }}){% endif %}</span>
@@ -1756,7 +1759,7 @@
                             <li>
                                 <span class="inv-holder-pill {{ o.holder }} sm">{{ o.holder_label }}</span>
                                 <span>{{ o.date_label }}</span>
-                                <span>Buy {{ o.shares_label }} @ € {{ "%.2f"|format(o.price) }}</span>
+                                <span>Buy {{ o.shares_label }} @ {% if inst.currency == 'USD' %}{{ "%.2f"|format(o.price) }} USD{% else %}€ {{ "%.2f"|format(o.price) }}{% endif %}</span>
                                 <button type="button" class="inv-order-del" onclick="deleteInvestmentOrder({{ o.id }})" title="Rimuovi questa esecuzione">✕</button>
                             </li>
                             {% endfor %}
@@ -2459,6 +2462,9 @@
                     <button type="button" onclick="setInvestmentPreset('IE00BMC38736', 'SMH', 'VanEck Semiconductor UCITS ETF')" class="btn btn-sm" style="font-size: 0.72rem; padding: 3px 8px; border-radius: 6px; background: rgba(167, 139, 250, 0.18); color: #c4b5fd; border: 1px solid rgba(167, 139, 250, 0.35);">
                         VanEck Semi (SMH)
                     </button>
+                    <button type="button" onclick="setInvestmentPreset('US67066G1040', 'NVDA', 'NVIDIA Corp')" class="btn btn-sm" style="font-size: 0.72rem; padding: 3px 8px; border-radius: 6px; background: rgba(250, 204, 21, 0.16); color: #fde047; border: 1px solid rgba(250, 204, 21, 0.4);">
+                        NVIDIA (NVDA)
+                    </button>
                 </div>
             </div>
 
@@ -2472,6 +2478,10 @@
                     <label class="inv-owner-opt">
                         <input type="radio" name="invHolder" value="luciano">
                         <span>Luciano <small>figlio</small></span>
+                    </label>
+                    <label class="inv-owner-opt">
+                        <input type="radio" name="invHolder" value="split">
+                        <span>50 / 50 <small>metà ciascuno</small></span>
                     </label>
                 </div>
             </div>
@@ -2592,6 +2602,8 @@ function setInvestmentPreset(isin, ticker, name) {
     document.getElementById('invIsin').value = isin;
     document.getElementById('invTicker').value = ticker;
     document.getElementById('invName').value = name;
+    const splitEl = document.querySelector('input[name="invHolder"][value="split"]');
+    if (isin === 'US67066G1040' && splitEl) splitEl.checked = true;
     calcInvestmentTotal();
 }
 

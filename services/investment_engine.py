@@ -13,6 +13,11 @@ ETF_HOLDERS = {
 }
 
 
+def is_split_holder(raw):
+    value = (raw or "").strip().lower().replace(" ", "")
+    return value in ("split", "entrambi", "both", "50-50", "50/50", "50")
+
+
 def normalize_holder(raw):
     value = (raw or "leopoldo").strip().lower()
     if value in ("luciano", "figlio", "luciano di paolo"):
@@ -29,7 +34,7 @@ def _shares_label(shares):
     n = float(shares or 0)
     if abs(n - round(n)) < 1e-9:
         return str(int(round(n)))
-    return f"{n:.4f}".rstrip("0").rstrip(".")
+    return f"{n:.4f}".rstrip("0").rstrip(".").replace(".", ",")
 
 
 def _it_date(raw):
@@ -54,6 +59,13 @@ POPULAR_INSTRUMENTS = {
         "name": "VanEck Semiconductor UCITS ETF",
         "asset_class": "Azionario Semiconduttori",
         "currency": "EUR"
+    },
+    "US67066G1040": {
+        "isin": "US67066G1040",
+        "ticker": "NVDA",
+        "name": "NVIDIA Corp",
+        "asset_class": "Azionario USA · Semiconduttori",
+        "currency": "USD"
     },
     "IE00B4L5Y983": {
         "isin": "IE00B4L5Y983",
@@ -190,6 +202,62 @@ def dedupe_etf_lots(workspace_id, cursor=None):
     return removed
 
 
+def _family_workspace(cursor, workspace_id):
+    ws = cursor.execute("SELECT name FROM workspaces WHERE id = ?", (workspace_id,)).fetchone()
+    ws_name = ((ws["name"] if ws else "") or "").lower()
+    return "leopoldo" in ws_name and "admin" not in ws_name
+
+
+def ensure_known_directa_fills(workspace_id, cursor=None):
+    """Idempotent: 7 NVDA @ 134.50 USD on 22/12/2026, 500 € each."""
+    should_close = False
+    if cursor is None:
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        should_close = True
+    else:
+        conn = cursor.connection
+
+    _ensure_holder_column(cursor, conn)
+    if not _family_workspace(cursor, workspace_id):
+        if should_close:
+            conn.close()
+        return
+
+    exists = cursor.execute(
+        """
+        SELECT id FROM investments
+        WHERE workspace_id = ? AND upper(isin) = 'US67066G1040'
+          AND substr(date, 1, 10) = '2026-12-22'
+        LIMIT 1
+        """,
+        (workspace_id,),
+    ).fetchone()
+    if exists:
+        if should_close:
+            conn.close()
+        return
+
+    eur_each = 500.0
+    shares_each = 3.5
+    price_usd = 134.50
+    note = "Directa Buy 7 @ 134,50 USD il 22/12/2026 — 500 € a testa"
+    for holder in ("leopoldo", "luciano"):
+        cursor.execute(
+            """
+            INSERT INTO investments (
+                workspace_id, profile_id, transaction_id, isin, ticker, name,
+                broker, date, shares, price, total_invested, fees, notes, holder
+            ) VALUES (?, NULL, NULL, 'US67066G1040', 'NVDA', 'NVIDIA Corp',
+                      'Directa', '2026-12-22', ?, ?, ?, 0, ?, ?)
+            """,
+            (workspace_id, shares_each, price_usd, eur_each, note, holder),
+        )
+    conn.commit()
+    if should_close:
+        conn.close()
+
+
 def get_portfolio_summary(workspace_id, profile_id=None):
     """
     Family ETF book (not filtered by spending profile):
@@ -199,6 +267,7 @@ def get_portfolio_summary(workspace_id, profile_id=None):
     cursor = conn.cursor()
     _ensure_holder_column(cursor, conn)
     dedupe_etf_lots(workspace_id, cursor)
+    ensure_known_directa_fills(workspace_id, cursor)
 
     rows = cursor.execute(
         """
@@ -252,6 +321,7 @@ def get_portfolio_summary(workspace_id, profile_id=None):
                 "name": row_dict.get("name") or meta.get("name") or isin,
                 "broker": row_dict.get("broker") or "Directa",
                 "asset_class": meta.get("asset_class", "ETF / Azionario"),
+                "currency": meta.get("currency") or "EUR",
                 "total_shares": 0.0,
                 "total_invested": 0.0,
                 "total_fees": 0.0,
@@ -403,21 +473,23 @@ def find_recent_unlinked_broker_deposits(workspace_id, cursor=None):
 def record_investment_order(workspace_id, profile_id, data):
     """
     Inserts a new investment purchase order into investments table.
+    holder=split writes half the shares/capital to Leopoldo and half to Luciano.
     """
     conn = get_db_connection()
     cursor = conn.cursor()
+    _ensure_holder_column(cursor, conn)
 
     isin = (data.get('isin') or 'IE00BK5BQT80').strip().upper()
     ticker = (data.get('ticker') or 'VWCE').strip().upper()
     name = (data.get('name') or 'Vanguard FTSE All-World UCITS ETF').strip()
     broker = (data.get('broker') or 'Directa').strip()
     date_val = data.get('date') or datetime.now().strftime('%Y-%m-%d')
-    
+
     shares = float(data.get('shares') or 0.0)
     price = float(data.get('price') or 0.0)
     fees = float(data.get('fees') or 0.0)
     total_invested = float(data.get('total_invested') or (shares * price))
-    
+
     tx_id = data.get('transaction_id')
     if tx_id:
         try:
@@ -426,19 +498,28 @@ def record_investment_order(workspace_id, profile_id, data):
             tx_id = None
 
     notes = data.get('notes') or ''
-    holder = normalize_holder(data.get('holder'))
-    _ensure_holder_column(cursor, conn)
+    split = is_split_holder(data.get('holder'))
+    holders = ("leopoldo", "luciano") if split else (normalize_holder(data.get('holder')),)
 
-    cursor.execute("""
-        INSERT INTO investments (
-            workspace_id, profile_id, transaction_id, isin, ticker, name,
-            broker, date, shares, price, total_invested, fees, notes, holder
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    """, (
-        workspace_id, profile_id, tx_id, isin, ticker, name,
-        broker, date_val, shares, price, total_invested, fees, notes, holder
-    ))
-    new_id = cursor.lastrowid
+    new_id = None
+    n = len(holders)
+    for holder in holders:
+        lot_shares = shares / n
+        lot_total = round(total_invested / n, 2)
+        lot_fees = fees / n
+        lot_notes = notes
+        if split:
+            lot_notes = ((notes + " — ").strip(" —") + f" 50/50, {lot_shares:g} quote a {holder}").strip()
+        cursor.execute("""
+            INSERT INTO investments (
+                workspace_id, profile_id, transaction_id, isin, ticker, name,
+                broker, date, shares, price, total_invested, fees, notes, holder
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """, (
+            workspace_id, profile_id, tx_id, isin, ticker, name,
+            broker, date_val, lot_shares, price, lot_total, lot_fees, lot_notes, holder
+        ))
+        new_id = cursor.lastrowid
     conn.commit()
     conn.close()
 

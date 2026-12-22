@@ -79,6 +79,7 @@ from services.investment_engine import (
     POPULAR_INSTRUMENTS,
     ETF_HOLDERS,
     normalize_holder,
+    is_split_holder,
 )
 from services.cibo_engine import (
     init_cibo_db,
@@ -3531,7 +3532,8 @@ def api_save_investment():
     if not isin or shares <= 0 or price <= 0:
         return jsonify({"success": False, "error": "ISIN, numero quote e prezzo devono essere maggiori di zero."}), 400
 
-    data["holder"] = normalize_holder(data.get("holder"))
+    if not is_split_holder(data.get("holder")):
+        data["holder"] = normalize_holder(data.get("holder"))
     profile_id = data.get("profile_id")
     if not profile_id:
         # Fallback to current primary profile
