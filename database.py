@@ -492,6 +492,10 @@ def init_db():
     ''')
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_investments_ws ON investments(workspace_id, isin)")
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_investments_date ON investments(workspace_id, date)")
+    cursor.execute("PRAGMA table_info(investments)")
+    inv_cols = [col[1] for col in cursor.fetchall()]
+    if "holder" not in inv_cols:
+        cursor.execute("ALTER TABLE investments ADD COLUMN holder TEXT DEFAULT 'leopoldo'")
 
     # 14. Monthly Category Custom Budgets Table (Pianificazione Inizio Mese & Potenziometri)
     cursor.execute('''

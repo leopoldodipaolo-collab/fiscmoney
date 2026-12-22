@@ -1644,7 +1644,7 @@
                     Portafoglio ETF
                     <span class="radar-chip green">Directa</span>
                 </h3>
-                <p class="inv-wow-sub">Capitale versato, PMC e quote accumulate</p>
+                <p class="inv-wow-sub">Quote di Leopoldo e di Luciano · capitale versato e PMC</p>
             </div>
         </div>
         <button type="button" onclick="openInvestmentModal()" class="inv-btn-green">➕ Registra Acquisto ETF</button>
@@ -1691,17 +1691,36 @@
         </div>
     </div>
 
+    {% if portfolio_summary and portfolio_summary.holders %}
+    <div class="inv-holder-kpis">
+        {% for h in portfolio_summary.holders %}
+        <div class="inv-holder-card {{ h.id }}">
+            <div class="inv-holder-card-top">
+                <span class="inv-holder-pill {{ h.id }}">{{ h.label }}</span>
+                <span class="inv-holder-hint">{{ 'Tu' if h.id == 'leopoldo' else 'Figlio' }}</span>
+            </div>
+            <div class="privacy-mask inv-holder-amt">{{ h.total_invested|eur }}</div>
+            <span class="inv-kpi-hint">{{ h.shares_label }} quote · {{ h.orders_count }} acquisti</span>
+        </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+
     <!-- Active Instruments List / Table -->
     {% if portfolio_summary and portfolio_summary.instruments and portfolio_summary.instruments|length > 0 %}
     <div class="inv-list">
         <div class="inv-list-head">
             <span>Strumenti in accumulo</span>
-            <span>{{ portfolio_summary.instruments|length }} attivo/i</span>
+            <span class="inv-holder-filter">
+                <button type="button" class="inv-filter-pill on" data-holder-filter="all" onclick="filterEtfHolder('all', this)">Tutti</button>
+                <button type="button" class="inv-filter-pill" data-holder-filter="leopoldo" onclick="filterEtfHolder('leopoldo', this)">Leopoldo</button>
+                <button type="button" class="inv-filter-pill" data-holder-filter="luciano" onclick="filterEtfHolder('luciano', this)">Luciano</button>
+            </span>
         </div>
         <div class="inv-list-body">
             {% for inst in portfolio_summary.instruments %}
-            <div class="inv-inst-row">
-                <div>
+            <div class="inv-inst-row" data-holders="{{ inst.holder_ids }}">
+                <div style="flex: 1; min-width: 0;">
                     <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
                         <strong style="color: #fff; font-size: 0.95rem;">{{ inst.name }}</strong>
                         <span class="badge-tag" style="background: rgba(56, 189, 248, 0.15); color: #38bdf8; font-size: 0.68rem; font-weight: 700;">{{ inst.ticker }}</span>
@@ -1709,21 +1728,47 @@
                         <span class="badge-tag" style="background: rgba(255,255,255,0.06); color: #cbd5e1; font-size: 0.65rem;">Broker: {{ inst.broker }}</span>
                     </div>
                     <div style="font-size: 0.74rem; color: #94a3b8; margin-top: 3px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
-                        <span>📦 <strong>{{ inst.total_shares }}</strong> quote accumulate</span>
+                        <span>📦 <strong>{{ inst.shares_label }}</strong> quote in famiglia</span>
                         <span>•</span>
-                        <span>🎯 Prezzo Medio di Carico (PMC): <strong>€ {{ "%.2f"|format(inst.pmc) }}</strong></span>
-                        {% if inst.last_date %}
+                        <span>🎯 PMC famiglia: <strong>€ {{ "%.2f"|format(inst.pmc) }}</strong></span>
+                        {% if inst.last_date_label %}
                         <span>•</span>
-                        <span>📅 Ultimo acquisto: {{ inst.last_date }}</span>
+                        <span>📅 Ultimo: {{ inst.last_date_label }}</span>
                         {% endif %}
                     </div>
+                    {% if inst.holder_rows %}
+                    <div class="inv-owner-split">
+                        {% for h in inst.holder_rows %}
+                        <div class="inv-owner-line {{ h.id }}">
+                            <span class="inv-holder-pill {{ h.id }}">{{ h.label }}</span>
+                            <span><strong>{{ h.shares_label }}</strong> quote</span>
+                            <span>PMC € {{ "%.2f"|format(h.pmc) }}</span>
+                            <span class="privacy-mask">{{ h.total_invested|eur }}</span>
+                        </div>
+                        {% endfor %}
+                    </div>
+                    {% endif %}
+                    {% if inst.orders %}
+                    <details class="inv-orders">
+                        <summary>{{ inst.orders_count }} esecuzioni Directa</summary>
+                        <ul>
+                            {% for o in inst.orders %}
+                            <li>
+                                <span class="inv-holder-pill {{ o.holder }} sm">{{ o.holder_label }}</span>
+                                <span>{{ o.date_label }}</span>
+                                <span>Buy {{ o.shares_label }} @ € {{ "%.2f"|format(o.price) }}</span>
+                            </li>
+                            {% endfor %}
+                        </ul>
+                    </details>
+                    {% endif %}
                 </div>
 
                 <div style="text-align: right;">
                     <div class="privacy-mask" style="font-size: 1.15rem; font-weight: 900; color: #34d399;" title="Passa sopra per sbirciare">
                         {{ inst.total_invested|eur }}
                     </div>
-                    <span style="font-size: 0.68rem; color: var(--text-muted);">Capitale Investito</span>
+                    <span style="font-size: 0.68rem; color: var(--text-muted);">Capitale famiglia</span>
                 </div>
             </div>
             {% endfor %}
@@ -2410,6 +2455,23 @@
                     <button type="button" onclick="setInvestmentPreset('IE00B5BMR087', 'CSSPX', 'iShares Core S&P 500 UCITS ETF (Acc)')" class="btn btn-sm" style="font-size: 0.72rem; padding: 3px 8px; border-radius: 6px; background: rgba(56, 189, 248, 0.15); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.3);">
                         S&P 500
                     </button>
+                    <button type="button" onclick="setInvestmentPreset('IE00BMC38736', 'SMH', 'VanEck Semiconductor UCITS ETF')" class="btn btn-sm" style="font-size: 0.72rem; padding: 3px 8px; border-radius: 6px; background: rgba(167, 139, 250, 0.18); color: #c4b5fd; border: 1px solid rgba(167, 139, 250, 0.35);">
+                        VanEck Semi (SMH)
+                    </button>
+                </div>
+            </div>
+
+            <div class="inv-owner-pick">
+                <label>Di chi è questo acquisto?</label>
+                <div class="inv-owner-radios">
+                    <label class="inv-owner-opt">
+                        <input type="radio" name="invHolder" value="leopoldo" checked>
+                        <span>Leopoldo <small>tuo</small></span>
+                    </label>
+                    <label class="inv-owner-opt">
+                        <input type="radio" name="invHolder" value="luciano">
+                        <span>Luciano <small>figlio</small></span>
+                    </label>
                 </div>
             </div>
 
@@ -2500,6 +2562,15 @@ function closeInvestmentModal() {
     document.getElementById('investmentModal').classList.remove('open');
 }
 
+function filterEtfHolder(who, btn) {
+    document.querySelectorAll('.inv-filter-pill').forEach(function (el) { el.classList.remove('on'); });
+    if (btn) btn.classList.add('on');
+    document.querySelectorAll('.inv-inst-row[data-holders]').forEach(function (row) {
+        var ids = (row.getAttribute('data-holders') || '');
+        row.style.display = (who === 'all' || ids.indexOf(who) !== -1) ? '' : 'none';
+    });
+}
+
 function setInvestmentPreset(isin, ticker, name) {
     document.getElementById('invIsin').value = isin;
     document.getElementById('invTicker').value = ticker;
@@ -2561,7 +2632,8 @@ async function submitInvestmentOrder() {
         price: price,
         total_invested: tot,
         fees: fees,
-        notes: document.getElementById('invNotes').value.trim()
+        notes: document.getElementById('invNotes').value.trim(),
+        holder: (document.querySelector('input[name="invHolder"]:checked') || {}).value || 'leopoldo'
     };
 
     try {
@@ -3876,6 +3948,55 @@ if (document.readyState === 'loading') {
 .inv-kpi.etf { border-top: 3px solid #38bdf8; }
 .inv-kpi.fee { border-top: 3px solid #94a3b8; }
 .inv-kpi-hint { display: block; margin-top: 4px; font-size: 0.68rem; color: #64748b; }
+.inv-holder-kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 16px; position: relative; z-index: 1; }
+.inv-holder-card {
+    background: rgba(2,6,23,0.55); border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 16px; padding: 12px 14px;
+}
+.inv-holder-card.leopoldo { border-top: 3px solid #38bdf8; }
+.inv-holder-card.luciano { border-top: 3px solid #c4b5fd; }
+.inv-holder-card-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.inv-holder-hint { font-size: 0.68rem; color: #64748b; text-transform: uppercase; letter-spacing: 0.06em; font-weight: 800; }
+.inv-holder-amt { font-size: 1.15rem; font-weight: 900; color: #fff; margin-top: 4px; }
+.inv-holder-pill {
+    display: inline-flex; align-items: center; border-radius: 999px;
+    padding: 2px 9px; font-size: 0.68rem; font-weight: 800;
+}
+.inv-holder-pill.leopoldo { background: rgba(56,189,248,0.18); color: #7dd3fc; }
+.inv-holder-pill.luciano { background: rgba(167,139,250,0.2); color: #ddd6fe; }
+.inv-holder-pill.sm { font-size: 0.62rem; padding: 1px 7px; }
+.inv-holder-filter { display: flex; gap: 4px; }
+.inv-filter-pill {
+    background: transparent; border: 1px solid rgba(255,255,255,0.12); color: #94a3b8;
+    border-radius: 999px; font-size: 0.68rem; font-weight: 700; padding: 3px 9px; cursor: pointer;
+}
+.inv-filter-pill.on { background: rgba(52,211,153,0.16); border-color: rgba(52,211,153,0.45); color: #6ee7b7; }
+.inv-owner-split { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+.inv-owner-line {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    font-size: 0.74rem; color: #cbd5e1;
+    background: rgba(255,255,255,0.03); border-radius: 10px; padding: 7px 10px;
+}
+.inv-owner-line.leopoldo { border-left: 3px solid #38bdf8; }
+.inv-owner-line.luciano { border-left: 3px solid #c4b5fd; }
+.inv-orders { margin-top: 8px; font-size: 0.72rem; color: #94a3b8; }
+.inv-orders summary { cursor: pointer; color: #67e8f9; font-weight: 700; }
+.inv-orders ul { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.inv-orders li { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.inv-owner-pick {
+    margin-bottom: 12px; background: rgba(255,255,255,0.03);
+    border: 1px solid rgba(255,255,255,0.08); border-radius: 10px; padding: 10px 12px;
+}
+.inv-owner-pick label { font-size: 0.72rem; color: #94a3b8; font-weight: 700; text-transform: uppercase; display: block; margin-bottom: 8px; }
+.inv-owner-radios { display: flex; gap: 8px; flex-wrap: wrap; }
+.inv-owner-opt {
+    flex: 1; min-width: 140px; cursor: pointer;
+    display: flex; align-items: center; gap: 8px;
+    background: rgba(2,6,23,0.55); border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 10px; padding: 8px 10px; color: #e2e8f0; font-weight: 800; font-size: 0.85rem;
+}
+.inv-owner-opt input { accent-color: #34d399; }
+.inv-owner-opt small { display: block; font-weight: 600; color: #64748b; font-size: 0.68rem; }
 .trend-chart-wrap {
     position: relative; z-index: 1; width: 100%; height: 320px;
     margin-bottom: 10px; border-radius: 16px;

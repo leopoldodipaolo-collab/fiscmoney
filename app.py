@@ -76,7 +76,9 @@ from services.investment_engine import (
     get_portfolio_summary,
     record_investment_order,
     delete_investment_order,
-    POPULAR_INSTRUMENTS
+    POPULAR_INSTRUMENTS,
+    ETF_HOLDERS,
+    normalize_holder,
 )
 from services.cibo_engine import (
     init_cibo_db,
@@ -873,6 +875,7 @@ def dashboard():
         deadlines_radar=deadlines_radar,
         portfolio_summary=portfolio_summary,
         popular_etfs=POPULAR_INSTRUMENTS,
+        etf_holders=list(ETF_HOLDERS.values()),
         assistant_briefing=dashboard_briefing,
         dashboard_briefing=dashboard_briefing,
         is_admin=is_admin,
@@ -3528,6 +3531,7 @@ def api_save_investment():
     if not isin or shares <= 0 or price <= 0:
         return jsonify({"success": False, "error": "ISIN, numero quote e prezzo devono essere maggiori di zero."}), 400
 
+    data["holder"] = normalize_holder(data.get("holder"))
     profile_id = data.get("profile_id")
     if not profile_id:
         # Fallback to current primary profile
