@@ -745,17 +745,110 @@
     gap: 10px;
 }
 .glance-stat {
-    background: rgba(2, 6, 23, 0.55);
-    border: 1px solid rgba(255,255,255,0.08);
-    border-radius: 14px;
-    padding: 13px 14px 12px;
+    --g: #60a5fa;
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    display: block;
+    text-decoration: none;
+    background:
+        linear-gradient(180deg, color-mix(in srgb, var(--g) 16%, transparent), transparent 42%),
+        linear-gradient(165deg, rgba(15, 23, 42, 0.88), rgba(2, 6, 23, 0.72));
+    border: 1px solid color-mix(in srgb, var(--g) 38%, rgba(255,255,255,0.08));
+    border-radius: 18px;
+    padding: 14px 15px 12px;
     min-width: 0;
-    box-shadow: inset 0 1px 0 rgba(255,255,255,0.05);
+    box-shadow:
+        inset 0 1px 0 rgba(255,255,255,0.08),
+        0 10px 28px rgba(0,0,0,0.28),
+        0 0 22px color-mix(in srgb, var(--g) 14%, transparent);
+    animation: glanceStatIn 0.55s ease both;
+    animation-delay: calc(var(--i, 0) * 70ms);
+    transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
 }
-.glance-stat.spent { border-top: 3px solid #f87171; }
-.glance-stat.in { border-top: 3px solid #34d399; }
-.glance-stat.fix { border-top: 3px solid #fbbf24; }
-.glance-stat.liq { border-top: 3px solid #60a5fa; }
+.glance-stat::before {
+    content: "";
+    position: absolute; top: 0; left: 8%; right: 8%; height: 2px;
+    border-radius: 99px;
+    background: linear-gradient(90deg, transparent, var(--g), transparent);
+    box-shadow: 0 0 14px var(--g);
+    animation: glanceEdge 2.4s ease-in-out infinite;
+    animation-delay: calc(var(--i, 0) * 0.25s);
+}
+.glance-stat-glow {
+    position: absolute;
+    width: 140px; height: 90px;
+    right: -24px; bottom: -40px;
+    border-radius: 50%;
+    background: var(--g);
+    filter: blur(32px);
+    opacity: 0.28;
+    pointer-events: none;
+    z-index: 0;
+}
+.glance-stat > *:not(.glance-stat-glow) { position: relative; z-index: 1; }
+.glance-stat.spent { --g: #f87171; }
+.glance-stat.in { --g: #34d399; }
+.glance-stat.fix { --g: #fbbf24; }
+.glance-stat.liq { --g: #60a5fa; cursor: pointer; }
+.glance-stat:hover {
+    transform: translateY(-3px);
+    border-color: color-mix(in srgb, var(--g) 70%, #fff);
+    box-shadow:
+        inset 0 1px 0 rgba(255,255,255,0.12),
+        0 16px 36px rgba(0,0,0,0.35),
+        0 0 32px color-mix(in srgb, var(--g) 28%, transparent);
+}
+.glance-stats .glance-stat-lbl {
+    color: color-mix(in srgb, var(--g) 55%, #94a3b8);
+    letter-spacing: 0.1em;
+}
+.glance-stats .glance-stat-val {
+    font-size: 1.32rem;
+    font-weight: 900;
+    letter-spacing: -0.03em;
+    font-variant-numeric: tabular-nums;
+    color: #fff;
+    background: linear-gradient(180deg, #fff 20%, var(--g) 160%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    filter: drop-shadow(0 6px 14px color-mix(in srgb, var(--g) 35%, transparent));
+    line-height: 1.15;
+}
+.glance-stat-meter {
+    display: block;
+    height: 4px;
+    margin-top: 10px;
+    border-radius: 99px;
+    background: rgba(255,255,255,0.08);
+    overflow: hidden;
+}
+.glance-stat-meter i {
+    display: block;
+    height: 100%;
+    border-radius: 99px;
+    transform-origin: left center;
+    background: linear-gradient(90deg, color-mix(in srgb, var(--g) 40%, #fff), var(--g));
+    box-shadow: 0 0 10px var(--g);
+    animation: glanceMeter 0.9s ease both;
+    animation-delay: calc(0.25s + var(--i, 0) * 70ms);
+}
+@keyframes glanceStatIn {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+@keyframes glanceEdge {
+    0%, 100% { opacity: 0.45; }
+    50% { opacity: 1; }
+}
+@keyframes glanceMeter {
+    from { transform: scaleX(0); }
+    to { transform: scaleX(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+    .glance-stat, .glance-stat::before, .glance-stat-meter i { animation: none; }
+}
 .glance-duo {
     position: relative;
     z-index: 1;

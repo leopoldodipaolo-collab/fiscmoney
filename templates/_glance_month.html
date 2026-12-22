@@ -64,27 +64,37 @@
         </div>
     </div>
 
+    {% set spend_vs_in = ([spent_month / inc_month * 100, 100]|min) if inc_month else 0 %}
+    {% set paid_vs_fix = ([cashflow.total_fixed_expenses_paid / cashflow.total_fixed_expenses_expected * 100, 100]|min) if cashflow and cashflow.total_fixed_expenses_expected else 0 %}
     <div class="glance-stats">
-        <div class="glance-stat spent">
+        <div class="glance-stat spent" style="--i:0">
+            <span class="glance-stat-glow" aria-hidden="true"></span>
             <span class="glance-stat-lbl">Speso nel mese</span>
             <span class="privacy-mask glance-stat-val">{% if spent_month %}{{ (-spent_month)|eur }}{% else %}€ 0,00{% endif %}</span>
             <span class="glance-stat-hint">{% if inv_month %}variabili; PAC/investimenti {{ inv_month|eur }} a parte{% else %}spese variabili{% endif %}</span>
+            <span class="glance-stat-meter" aria-hidden="true"><i style="width: {{ '%.0f'|format(spend_vs_in) }}%"></i></span>
         </div>
-        <div class="glance-stat in">
+        <div class="glance-stat in" style="--i:1">
+            <span class="glance-stat-glow" aria-hidden="true"></span>
             <span class="glance-stat-lbl">Entrate attese</span>
             <span class="privacy-mask glance-stat-val">{% if cashflow %}{{ cashflow.expected_month_income|eur_sign }}{% else %}€ 0,00{% endif %}</span>
             <span class="glance-stat-hint">{% if cashflow and cashflow.thirteenth_expected %}stipendio + 13ª {{ cashflow.thirteenth_expected|eur }}{% elif cashflow and cashflow.other_income %}stipendio + {{ cashflow.other_income|eur }} extra{% else %}stipendio + rimborsi / extra{% endif %}</span>
+            <span class="glance-stat-meter" aria-hidden="true"><i style="width: 100%"></i></span>
         </div>
-        <div class="glance-stat fix">
+        <div class="glance-stat fix" style="--i:2">
+            <span class="glance-stat-glow" aria-hidden="true"></span>
             <span class="glance-stat-lbl">Fissi del mese</span>
             <span class="privacy-mask glance-stat-val">{% if cashflow %}{{ (-cashflow.total_fixed_expenses_expected)|eur }}{% else %}€ 0,00{% endif %}</span>
             <span class="glance-stat-hint">{% if cashflow %}pagati {{ cashflow.total_fixed_expenses_paid|eur }} · restano {{ cashflow.total_fixed_expenses_pending|eur }}{% else %}costi fissi{% endif %}</span>
+            <span class="glance-stat-meter" aria-hidden="true"><i style="width: {{ '%.0f'|format(paid_vs_fix) }}%"></i></span>
         </div>
-        <div class="glance-stat liq">
+        <a href="/transactions" class="glance-stat liq" style="--i:3">
+            <span class="glance-stat-glow" aria-hidden="true"></span>
             <span class="glance-stat-lbl">Saldo liquido</span>
             <span class="privacy-mask glance-stat-val">{{ total_balance|eur }}</span>
-            <a href="/transactions" class="glance-stat-hint">tutti i conti →</a>
-        </div>
+            <span class="glance-stat-hint">tutti i conti →</span>
+            <span class="glance-stat-meter" aria-hidden="true"><i style="width: 72%"></i></span>
+        </a>
     </div>
 
     <div class="glance-tools" id="glanceTools">
