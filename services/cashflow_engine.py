@@ -1,6 +1,7 @@
 import re
 import calendar
 from datetime import datetime
+from urllib.parse import quote
 from database import get_db_connection
 from services.bank_importer import MACRO_CATEGORIES
 
@@ -13,6 +14,110 @@ MONTH_NAMES_IT_SHORT = {
     1: "Gen", 2: "Feb", 3: "Mar", 4: "Apr", 5: "Mag", 6: "Giu",
     7: "Lug", 8: "Ago", 9: "Set", 10: "Ott", 11: "Nov", 12: "Dic"
 }
+
+HERO_CAT_SHORT = {
+    "Casa & Immobili": "Casa",
+    "Casa & Utenze": "Casa",
+    "Tasse, Fisco & Banche": "Tasse",
+    "Tasse & Finanza": "Tasse",
+    "Spesa & Alimentari": "Spesa",
+    "Ristoranti & Bar": "Ristoranti",
+    "Svago & Ristoranti": "Ristoranti",
+    "Shopping & Abbigliamento": "Shopping",
+    "Shopping & Personale": "Shopping",
+    "Salute & Benessere": "Salute",
+    "Auto & Mobilità": "Auto",
+    "Auto & Trasporti": "Auto",
+    "Digitale, Tech & Tel": "Tel",
+    "Viaggi & Vacanze": "Viaggi",
+    "Figli & Famiglia": "Famiglia",
+    "Risparmio & Investimenti": "PAC",
+    "Risparmio & Futuro": "PAC",
+    "Lavoro & Formazione": "Lavoro",
+    "Bollette & Utenze": "Utenze",
+    "Altro": "Altro",
+}
+
+
+def _it_euro_compact(n):
+    n = abs(float(n or 0))
+    if n >= 100:
+        return f"{n:,.0f}".replace(",", ".") + " €"
+    if n >= 10:
+        return f"{n:.0f} €"
+    return f"{n:.2f}".replace(".", ",") + " €"
+
+
+def build_hero_spend_chips(category_breakdown, year_month=None):
+    """Compact MoM tape for Casa & Conti: short name + % or €, no lottery percentages."""
+    chips = []
+    for cat in category_breakdown or []:
+        amt = float(cat.get("amount") or 0)
+        prev = float(cat.get("prev_amount") or 0)
+        if amt <= 0.009 and prev <= 0.009:
+            continue
+        if amt <= 0.009:
+            continue
+        full = cat.get("name") or "Altro"
+        short = HERO_CAT_SHORT.get(full) or full.split("&")[0].strip().split(",")[0].strip()
+        if len(short) > 14:
+            short = short[:13]
+        diff = float(cat.get("diff_amount") or (amt - prev))
+        pct = cat.get("diff_pct")
+        try:
+            pct = float(pct) if pct is not None else None
+        except (TypeError, ValueError):
+            pct = None
+
+        is_house = "casa" in full.lower() and amt >= 400
+        use_euro = (
+            is_house
+            or prev < 40
+            or pct is None
+            or abs(pct) > 150
+        )
+        if use_euro:
+            if prev < 1:
+                ticker = "+" + _it_euro_compact(amt)
+                direction = "up"
+            elif diff > 0.5:
+                ticker = "+" + _it_euro_compact(diff)
+                direction = "up"
+            elif diff < -0.5:
+                ticker = "−" + _it_euro_compact(diff)
+                direction = "down"
+            else:
+                ticker = _it_euro_compact(amt)
+                direction = "flat"
+            if is_house:
+                ticker = _it_euro_compact(amt)
+                direction = "down" if diff < -20 else ("up" if diff > 20 else "flat")
+        else:
+            ipct = int(round(pct))
+            if ipct > 0:
+                ticker = f"+{ipct}%"
+                direction = "up"
+            elif ipct < 0:
+                ticker = f"{ipct}%"
+                direction = "down"
+            else:
+                ticker = _it_euro_compact(amt)
+                direction = "flat"
+
+        href = "/cashflow#category-composition-card"
+        if year_month:
+            href = f"/transactions?month={year_month}&category={quote(full)}"
+        chips.append({
+            "name": short,
+            "full_name": full,
+            "icon": cat.get("icon") or "",
+            "color": cat.get("color") or "#94a3b8",
+            "ticker": ticker,
+            "direction": direction,
+            "amount": amt,
+            "href": href,
+        })
+    return chips
 
 def _tx_blob(tx):
     def _val(key, default=""):
@@ -1144,18 +1249,10 @@ def get_monthly_cashflow_data(workspace_id, profile_id=None, year_month=None):
         due_this_month = is_cost_due_in_month(item, m)
         item['is_due_this_month'] = due_this_month
         
-        pat = fc['match_pattern'] or fc['name']
         matched_txs = []
         for tx in tx_rows:
-            if is_internal_giroconto(tx):
-                continue
-            desc = (tx['description'] or '') + " " + (tx['raw_description'] or '')
-            # Evita che investimenti Directa o PAC vengano agganciati erroneamente a costi fissi (es. Mutuo)
-            if 'directa' in desc.lower() and 'directa' not in pat.lower():
-                continue
-            if re.search(pat, desc, re.IGNORECASE):
-                if (fc['is_income'] and tx['amount'] > 0) or (not fc['is_income'] and tx['amount'] < 0):
-                    matched_txs.append(tx)
+            if tx_matches_fixed_cost(fc, tx):
+                matched_txs.append(tx)
                     
         is_paid = len(matched_txs) > 0
         actual_amount = sum(abs(t['amount']) for t in matched_txs) if is_paid else 0.0
@@ -1797,6 +1894,7 @@ def get_monthly_cashflow_data(workspace_id, profile_id=None, year_month=None):
         "savings_rate": savings_rate,
         "daily_avg_spend": daily_avg_spend,
         "category_breakdown": category_breakdown,
+        "hero_spend_chips": build_hero_spend_chips(category_breakdown, year_month),
         "daily_breakdown": daily_breakdown,
         "daily_labels": daily_labels,
         "daily_series_full": daily_series_full,

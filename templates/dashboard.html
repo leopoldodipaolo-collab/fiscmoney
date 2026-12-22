@@ -90,6 +90,19 @@
         {% endif %}
     </div>
 
+    {% if cashflow and cashflow.hero_spend_chips %}
+    <div class="hero-spend-tape" aria-label="Categorie di spesa del mese">
+        <span class="hero-spend-kicker">Questo mese</span>
+        {% for chip in cashflow.hero_spend_chips %}
+        <a href="{{ chip.href }}" class="hero-spend-chip {{ chip.direction }}" title="{{ chip.full_name }} · {{ chip.amount|eur }}">
+            <i style="background: {{ chip.color }}"></i>
+            <span class="hero-spend-name">{{ chip.name }}</span>
+            <span class="hero-spend-tick">{{ chip.ticker }}</span>
+        </a>
+        {% endfor %}
+    </div>
+    {% endif %}
+
     <!-- Nucleo Breakdown Mini-Cards (Visible in Full Family View) -->
     {% if active_filter == 'all' and member_balances|length > 1 and (is_admin or current_mode != 'ADMIN_ONLY') %}
     <div class="family-member-breakdown-grid" style="margin-top: 14px; padding-top: 12px; border-top: 1px solid rgba(255,255,255,0.06); display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px;">
@@ -296,6 +309,33 @@
     border-top: 1px solid rgba(255,255,255,0.08);
     padding-top: 12px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
 }
+.hero-spend-tape {
+    position: relative; z-index: 1;
+    display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+    margin-top: 12px; padding-top: 12px;
+    border-top: 1px solid rgba(255,255,255,0.06);
+}
+.hero-spend-kicker {
+    font-size: 0.62rem; font-weight: 800; color: #64748b;
+    text-transform: uppercase; letter-spacing: 0.1em; margin-right: 4px;
+}
+.hero-spend-chip {
+    display: inline-flex; align-items: center; gap: 5px;
+    text-decoration: none;
+    background: rgba(2,6,23,0.45);
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 999px; padding: 4px 9px 4px 7px;
+    font-size: 0.72rem; font-weight: 700; color: #cbd5e1;
+}
+.hero-spend-chip:hover { border-color: rgba(125,211,252,0.35); color: #fff; }
+.hero-spend-chip i {
+    width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; display: block;
+}
+.hero-spend-name { font-weight: 750; }
+.hero-spend-tick { font-variant-numeric: tabular-nums; font-weight: 800; }
+.hero-spend-chip.up .hero-spend-tick { color: #f87171; }
+.hero-spend-chip.down .hero-spend-tick { color: #34d399; }
+.hero-spend-chip.flat .hero-spend-tick { color: #94a3b8; }
 .hero-wow .pill-label {
     font-size: 0.68rem; color: #94a3b8; font-weight: 800;
     text-transform: uppercase; letter-spacing: 0.12em; margin-right: 2px;
