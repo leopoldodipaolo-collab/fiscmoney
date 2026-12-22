@@ -3902,18 +3902,24 @@ function renderMonthFixedCosts(targetYm) {
         const filteredItems = items.filter(it => includeMortgage || !it.is_mortgage);
 
         if (filteredItems.length > 0) {
-            fcList.innerHTML = filteredItems.map(it => `
-                <div style="background: rgba(0,0,0,0.35); border: 1px solid rgba(56, 189, 248, 0.2); border-radius: 6px; padding: 5px 8px; display: flex; justify-content: space-between; align-items: center; font-size: 0.72rem;">
+            fcList.innerHTML = filteredItems.map(it => {
+                const paid = !!it.is_paid;
+                const shown = paid && it.actual_amount ? it.actual_amount : it.amount;
+                const border = paid ? 'rgba(16, 185, 129, 0.35)' : 'rgba(56, 189, 248, 0.2)';
+                const amtColor = paid ? '#34d399' : '#38bdf8';
+                return `
+                <div style="background: rgba(0,0,0,0.35); border: 1px solid ${border}; border-radius: 6px; padding: 5px 8px; display: flex; justify-content: space-between; align-items: center; font-size: 0.72rem;">
                     <div style="display: flex; align-items: center; gap: 6px; overflow: hidden;">
-                        <span>📌</span>
+                        <span>${paid ? '🟢' : '⏳'}</span>
                         <span style="color: #fff; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${it.name}</span>
                         ${it.tag ? `<span class="badge-tag" style="background: rgba(56, 189, 248, 0.15); color: #38bdf8; font-size: 0.6rem; padding: 0 4px; border-radius: 4px;">${it.tag}</span>` : ''}
                         ${it.is_mortgage ? `<span class="badge-tag" style="background: rgba(239, 68, 68, 0.15); color: #f87171; font-size: 0.6rem; padding: 0 4px; border-radius: 4px;">Mutuo</span>` : ''}
                         <span style="color: var(--text-muted); font-size: 0.65rem;">(g.${it.due_day})</span>
+                        ${paid ? '<span style="color:#34d399; font-size:0.6rem; font-weight:800;">pagato</span>' : ''}
                     </div>
-                    <strong style="color: #38bdf8; white-space: nowrap; margin-left: 6px;">€ ${Number(it.amount).toLocaleString('it-IT', {minimumFractionDigits: 2, maximumFractionDigits: 2})}</strong>
-                </div>
-            `).join('');
+                    <strong style="color: ${amtColor}; white-space: nowrap; margin-left: 6px;">€ ${Number(shown).toLocaleString('it-IT', {minimumFractionDigits: 2, maximumFractionDigits: 2})}</strong>
+                </div>`;
+            }).join('');
             if (fcToggleBtn) {
                 fcToggleBtn.style.display = 'inline-block';
                 fcToggleBtn.innerText = `📌 Fisse del mese (${filteredItems.length} voci) ▾`;

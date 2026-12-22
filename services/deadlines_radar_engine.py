@@ -2,7 +2,7 @@ import re
 from datetime import datetime, date
 from dateutil.relativedelta import relativedelta
 from database import get_db_connection
-from services.cashflow_engine import DEADLINES_CATALOG
+from services.cashflow_engine import DEADLINES_CATALOG, assign_fixed_cost_matches, desc_matches_fixed_pattern
 
 MESI_BREVI_IT = ["Gen", "Feb", "Mar", "Apr", "Mag", "Giu", "Lug", "Ago", "Set", "Ott", "Nov", "Dic"]
 MESI_ESTESI_IT = ["Gennaio", "Febbraio", "Marzo", "Aprile", "Maggio", "Giugno", "Luglio", "Agosto", "Settembre", "Ottobre", "Novembre", "Dicembre"]
@@ -85,8 +85,7 @@ def _compute_match(pat, target_ym, due_day, target_type, p1_id, p2_id, all_txs, 
             
         for tx in all_txs:
             desc = f"{tx['description'] or ''} {tx['raw_description'] or ''} {tx['tags'] or ''} {tx['category'] or ''}"
-            # Regex flessibile: parola intera o sottostringa
-            if re.search(r'\b' + re.escape(clean_pat) + r'\b', desc, re.IGNORECASE) or re.search(re.escape(clean_pat), desc, re.IGNORECASE):
+            if desc_matches_fixed_pattern(clean_pat, desc):
                 try:
                     tx_d = datetime.strptime(tx['date'], "%Y-%m-%d").date()
                     if full_year_window:
@@ -231,45 +230,47 @@ def get_annual_deadlines_radar(workspace_id, profile_id=None, reference_date=Non
             month_fc_items = []
             month_fc_total = 0.0
             month_fc_no_mortgage_total = 0.0
-            for r in fc_rows:
-                fc_item = dict(r)
-                if _is_fc_in_month(fc_item, m_idx):
-                    exp_amt = float(fc_item.get('expected_amount') or 0.0)
-                    month_fc_total += exp_amt
-                    raw_fc_name = fc_item.get('name') or ''
-                    fc_pat = (fc_item.get('match_pattern') or '').strip().title()
-                    clean_lower = (raw_fc_name + ' ' + fc_pat + ' ' + (fc_item.get('category') or '')).lower()
-                    # Riconoscimento mutuo robusto:
-                    # - "mutuo" o "bcc" o "prima casa" nel nome/pattern
-                    # - OPPURE: importo ~€1050 (+/-10%) E nome generico (Disposizione, Bonifico, ecc.)
-                    _generic_names = ('disposizione', 'bonifico', 'pagamento', 'rata', 'accredito')
-                    _amt_is_mortgage = (900.0 <= exp_amt <= 1200.0)
-                    _name_is_generic = any(g in clean_lower for g in _generic_names)
-                    fc_is_mortgage = (
-                        'mutuo' in clean_lower
-                        or 'bcc' in clean_lower
-                        or 'prima casa' in clean_lower
-                        or (_amt_is_mortgage and _name_is_generic)
-                    )
-                    
-                    if fc_is_mortgage:
-                        clean_fc_name = "Rata Mutuo (BCC)"
-                    elif raw_fc_name.upper() in ('DISPOSIZIONE', 'BONIFICO', 'PAGAMENTO') and fc_pat:
-                        clean_fc_name = fc_pat
-                    else:
-                        clean_fc_name = raw_fc_name
-                    
-                    if not fc_is_mortgage:
-                        month_fc_no_mortgage_total += exp_amt
-                        
-                    month_fc_items.append({
-                        "name": clean_fc_name,
-                        "tag": fc_pat if fc_pat and fc_pat.lower() not in clean_fc_name.lower() else None,
-                        "category": fc_item.get('category'),
-                        "amount": exp_amt,
-                        "due_day": fc_item.get('due_day', 1),
-                        "is_mortgage": fc_is_mortgage
-                    })
+            due_fc_rows = [dict(r) for r in fc_rows if _is_fc_in_month(dict(r), m_idx)]
+            month_txs = [t for t in all_recent_txs if (t["date"] or "")[:7] == ym_key]
+            month_assigned = assign_fixed_cost_matches(due_fc_rows, month_txs)
+            for fc_item in due_fc_rows:
+                exp_amt = float(fc_item.get('expected_amount') or 0.0)
+                month_fc_total += exp_amt
+                raw_fc_name = fc_item.get('name') or ''
+                fc_pat = (fc_item.get('match_pattern') or '').strip().title()
+                clean_lower = (raw_fc_name + ' ' + fc_pat + ' ' + (fc_item.get('category') or '')).lower()
+                _generic_names = ('disposizione', 'bonifico', 'pagamento', 'rata', 'accredito')
+                _amt_is_mortgage = (900.0 <= exp_amt <= 1200.0)
+                _name_is_generic = any(g in clean_lower for g in _generic_names)
+                fc_is_mortgage = (
+                    'mutuo' in clean_lower
+                    or 'bcc' in clean_lower
+                    or 'prima casa' in clean_lower
+                    or (_amt_is_mortgage and _name_is_generic)
+                )
+
+                if fc_is_mortgage:
+                    clean_fc_name = "Rata Mutuo (BCC)"
+                elif raw_fc_name.upper() in ('DISPOSIZIONE', 'BONIFICO', 'PAGAMENTO') and fc_pat:
+                    clean_fc_name = fc_pat
+                else:
+                    clean_fc_name = raw_fc_name
+
+                if not fc_is_mortgage:
+                    month_fc_no_mortgage_total += exp_amt
+
+                matched = month_assigned.get(fc_item.get("id")) or []
+                actual = sum(abs(float(t["amount"] or 0)) for t in matched)
+                month_fc_items.append({
+                    "name": clean_fc_name,
+                    "tag": fc_pat if fc_pat and fc_pat.lower() not in clean_fc_name.lower() else None,
+                    "category": fc_item.get('category'),
+                    "amount": exp_amt,
+                    "due_day": fc_item.get('due_day', 1),
+                    "is_mortgage": fc_is_mortgage,
+                    "is_paid": bool(matched),
+                    "actual_amount": round(actual, 2) if matched else 0.0,
+                })
             
             m_obj = {
                 "year_month": ym_key,

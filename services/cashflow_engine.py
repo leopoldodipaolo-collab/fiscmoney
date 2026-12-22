@@ -181,6 +181,122 @@ def giroconto_transfer_flag(category="", sub_category="", tags=""):
     blob = f"{category or ''} {sub_category or ''} {tags or ''}".lower()
     return 1 if "giroconto" in blob else 0
 
+
+_FIXED_STOP_TOKENS = frozenset({
+    "srl", "spa", "ltd", "inc", "via", "street", "san", "com", "www",
+    "http", "https", "pagamento", "addebito", "sdd", "pos", "bill",
+})
+
+
+def _row_get(row, key, default=None):
+    try:
+        if row is None:
+            return default
+        if hasattr(row, "keys") and key in row.keys():
+            v = row[key]
+            return default if v is None else v
+        if isinstance(row, dict):
+            v = row.get(key, default)
+            return default if v is None else v
+    except Exception:
+        return default
+    return default
+
+
+def compile_fixed_pattern(raw):
+    """Treat | as OR; escape the rest so PP*GOOGLE / RENDER.COM stay literal."""
+    raw = (raw or "").strip()
+    if not raw:
+        return None
+    parts = [p.strip() for p in raw.split("|") if p.strip()]
+    if not parts:
+        return None
+    body = "|".join(re.escape(p) for p in parts)
+    try:
+        return re.compile(body, re.IGNORECASE)
+    except re.error:
+        return re.compile(re.escape(raw), re.IGNORECASE)
+
+
+def _significant_needles(raw):
+    text = re.sub(r"[^a-zA-Z0-9àèéìòù]+", " ", (raw or "").replace("|", " "))
+    toks = []
+    seen = set()
+    for t in text.split():
+        tl = t.lower()
+        if len(tl) < 4 or tl.isdigit() or tl in _FIXED_STOP_TOKENS or tl in seen:
+            continue
+        seen.add(tl)
+        toks.append(tl)
+    toks.sort(key=len, reverse=True)
+    return toks[:4]
+
+
+def desc_matches_fixed_pattern(pat_raw, desc):
+    desc = desc or ""
+    pat_raw = (pat_raw or "").strip()
+    if not pat_raw or not desc:
+        return False
+    rx = compile_fixed_pattern(pat_raw)
+    if rx and rx.search(desc):
+        return True
+    blob = desc.lower()
+    needles = _significant_needles(pat_raw)
+    if not needles:
+        return False
+    hits = sum(1 for n in needles if n in blob)
+    if hits >= 2:
+        return True
+    return hits == 1 and len(needles[0]) >= 6
+
+
+def tx_matches_fixed_cost(fc, tx):
+    if tx is None or is_internal_giroconto(tx):
+        return False
+    desc = " ".join(
+        str(_row_get(tx, k) or "")
+        for k in ("description", "raw_description", "tags")
+    )
+    pat = (_row_get(fc, "match_pattern") or _row_get(fc, "name") or "").strip()
+    if "directa" in desc.lower() and "directa" not in pat.lower():
+        return False
+    amt = float(_row_get(tx, "amount") or 0)
+    if _row_get(fc, "is_income"):
+        if amt <= 0:
+            return False
+    elif amt >= 0:
+        return False
+    return desc_matches_fixed_pattern(pat, desc)
+
+
+def assign_fixed_cost_matches(fixed_rows, tx_rows):
+    """Each movement is hooked to at most one rule; closest amount wins."""
+    ranked = []
+    for fc in fixed_rows or []:
+        pat = (_row_get(fc, "match_pattern") or _row_get(fc, "name") or "")
+        ranked.append((
+            -len(pat),
+            -abs(float(_row_get(fc, "expected_amount") or 0)),
+            _row_get(fc, "id"),
+            fc,
+        ))
+    ranked.sort()
+    used = set()
+    out = {}
+    for _, _, fid, fc in ranked:
+        expected = abs(float(_row_get(fc, "expected_amount") or 0))
+        hits = [
+            tx for tx in (tx_rows or [])
+            if _row_get(tx, "id") not in used and tx_matches_fixed_cost(fc, tx)
+        ]
+        hits.sort(key=lambda t: abs(abs(float(_row_get(t, "amount") or 0)) - expected))
+        chosen = [hits[0]] if hits else []
+        if chosen:
+            used.add(_row_get(chosen[0], "id"))
+        if fid is not None:
+            out[fid] = chosen
+    return out
+
 def format_clean_tag_display(raw_name, tags="", match_pattern="", category="", amount=0.0):
     """
     Restituisce (display_title, clean_tag, tag_badge) puliti basandosi su tag e regole,
@@ -965,17 +1081,13 @@ def load_active_fixed_rules(workspace_id):
     rules = []
     for r in rows:
         item = dict(r)
-        raw = (item.get("match_pattern") or "").strip()
-        if raw:
-            pat = raw
-        else:
-            pat = re.escape((item.get("name") or "").strip())
-        if not pat:
+        raw = (item.get("match_pattern") or "").strip() or (item.get("name") or "").strip()
+        if not raw:
             continue
-        try:
-            compiled = re.compile(pat, re.IGNORECASE)
-        except re.error:
-            compiled = re.compile(re.escape(pat), re.IGNORECASE)
+        compiled = compile_fixed_pattern(raw)
+        if not compiled:
+            continue
+        pat = raw
         bucket = normalize_life_bucket(
             item.get("life_bucket"),
             item.get("name"),
@@ -1003,7 +1115,7 @@ def match_fixed_rule_for_text(text, rules):
     for rule in rules:
         if "directa" in blob_l and "directa" not in (rule.get("pattern") or "").lower():
             continue
-        if rule["rx"].search(blob):
+        if desc_matches_fixed_pattern(rule.get("pattern") or "", blob):
             return {
                 "id": rule["id"],
                 "name": rule["name"],
@@ -1236,6 +1348,7 @@ def get_monthly_cashflow_data(workspace_id, profile_id=None, year_month=None):
     fc_query += " ORDER BY is_income DESC, due_day ASC"
     
     all_fixed_rows = conn.execute(fc_query, fc_params).fetchall()
+    assigned_fixed = assign_fixed_cost_matches(all_fixed_rows, tx_rows)
     
     fixed_items_due = []
     fixed_items_skipped = []
@@ -1249,18 +1362,7 @@ def get_monthly_cashflow_data(workspace_id, profile_id=None, year_month=None):
         due_this_month = is_cost_due_in_month(item, m)
         item['is_due_this_month'] = due_this_month
         
-        pat = fc['match_pattern'] or fc['name']
-        matched_txs = []
-        for tx in tx_rows:
-            if is_internal_giroconto(tx):
-                continue
-            desc = (tx['description'] or '') + " " + (tx['raw_description'] or '')
-            # Evita che investimenti Directa o PAC vengano agganciati erroneamente a costi fissi (es. Mutuo)
-            if 'directa' in desc.lower() and 'directa' not in pat.lower():
-                continue
-            if re.search(pat, desc, re.IGNORECASE):
-                if (fc['is_income'] and tx['amount'] > 0) or (not fc['is_income'] and tx['amount'] < 0):
-                    matched_txs.append(tx)
+        matched_txs = assigned_fixed.get(fc['id'], [])
                     
         is_paid = len(matched_txs) > 0
         actual_amount = sum(abs(t['amount']) for t in matched_txs) if is_paid else 0.0
@@ -1409,7 +1511,7 @@ def get_monthly_cashflow_data(workspace_id, profile_id=None, year_month=None):
             if is_internal_giroconto(tx):
                 continue
             desc = (tx['description'] or '') + " " + (tx['raw_description'] or '')
-            if re.search(pat, desc, re.IGNORECASE) and tx['amount'] < 0:
+            if desc_matches_fixed_pattern(pat, desc) and tx['amount'] < 0:
                 matched_txs.append(tx)
                 
         auto_matched = len(matched_txs) > 0
