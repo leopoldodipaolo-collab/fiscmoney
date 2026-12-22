@@ -1249,10 +1249,18 @@ def get_monthly_cashflow_data(workspace_id, profile_id=None, year_month=None):
         due_this_month = is_cost_due_in_month(item, m)
         item['is_due_this_month'] = due_this_month
         
+        pat = fc['match_pattern'] or fc['name']
         matched_txs = []
         for tx in tx_rows:
-            if tx_matches_fixed_cost(fc, tx):
-                matched_txs.append(tx)
+            if is_internal_giroconto(tx):
+                continue
+            desc = (tx['description'] or '') + " " + (tx['raw_description'] or '')
+            # Evita che investimenti Directa o PAC vengano agganciati erroneamente a costi fissi (es. Mutuo)
+            if 'directa' in desc.lower() and 'directa' not in pat.lower():
+                continue
+            if re.search(pat, desc, re.IGNORECASE):
+                if (fc['is_income'] and tx['amount'] > 0) or (not fc['is_income'] and tx['amount'] < 0):
+                    matched_txs.append(tx)
                     
         is_paid = len(matched_txs) > 0
         actual_amount = sum(abs(t['amount']) for t in matched_txs) if is_paid else 0.0
